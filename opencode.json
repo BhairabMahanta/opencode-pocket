@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "./packages/plugin",
+      "options": {
+        "pwaUrl": "http://localhost:5173/"
+      }
+    }
+  ]
+}

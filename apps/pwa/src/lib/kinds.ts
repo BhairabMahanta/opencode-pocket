@@ -1,0 +1,259 @@
+import type { FileKind } from "./types";
+
+export interface KindMeta {
+  label: string;
+  color: string;
+  soft: string;
+  glyph: string;
+}
+
+export const KIND_META: Record<FileKind, KindMeta> = {
+  pdf: { label: "PDF", color: "#ff7b72", soft: "rgba(255,123,114,0.14)", glyph: "PDF" },
+  doc: { label: "Document", color: "#6cb6ff", soft: "rgba(108,182,255,0.14)", glyph: "DOC" },
+  sheet: { label: "Spreadsheet", color: "#4ade80", soft: "rgba(74,222,128,0.14)", glyph: "XLS" },
+  slides: { label: "Slides", color: "#ffa657", soft: "rgba(255,166,87,0.14)", glyph: "PPT" },
+  image: { label: "Image", color: "#d2a8ff", soft: "rgba(210,168,255,0.14)", glyph: "IMG" },
+  video: { label: "Video", color: "#f778ba", soft: "rgba(247,120,186,0.14)", glyph: "VID" },
+  audio: { label: "Audio", color: "#39c5cf", soft: "rgba(57,197,207,0.14)", glyph: "AUD" },
+  archive: { label: "Archive", color: "#e3b341", soft: "rgba(227,179,65,0.14)", glyph: "ZIP" },
+  html: { label: "Web page", color: "#79c0ff", soft: "rgba(121,192,255,0.14)", glyph: "WEB" },
+  text: { label: "Text", color: "#a5b3c4", soft: "rgba(165,179,196,0.14)", glyph: "TXT" },
+  code: { label: "Code", color: "#a5d6ff", soft: "rgba(165,214,255,0.14)", glyph: "CODE" },
+  other: { label: "File", color: "#9aa7b8", soft: "rgba(154,167,184,0.14)", glyph: "FILE" },
+};
+
+const EXT_KINDS: Record<string, FileKind> = {
+  pdf: "pdf",
+  doc: "doc",
+  docx: "doc",
+  odt: "doc",
+  rtf: "doc",
+  xls: "sheet",
+  xlsx: "sheet",
+  ods: "sheet",
+  csv: "sheet",
+  tsv: "sheet",
+  ppt: "slides",
+  pptx: "slides",
+  odp: "slides",
+  key: "slides",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  webp: "image",
+  svg: "image",
+  bmp: "image",
+  avif: "image",
+  ico: "image",
+  heic: "image",
+  mp4: "video",
+  mov: "video",
+  webm: "video",
+  mkv: "video",
+  avi: "video",
+  m4v: "video",
+  mp3: "audio",
+  wav: "audio",
+  m4a: "audio",
+  ogg: "audio",
+  flac: "audio",
+  aac: "audio",
+  zip: "archive",
+  rar: "archive",
+  "7z": "archive",
+  tar: "archive",
+  gz: "archive",
+  tgz: "archive",
+  bz2: "archive",
+  xz: "archive",
+  html: "html",
+  htm: "html",
+  md: "text",
+  markdown: "text",
+  txt: "text",
+  log: "text",
+  json: "text",
+  yaml: "text",
+  yml: "text",
+  xml: "text",
+  toml: "text",
+  ini: "text",
+  env: "text",
+  tex: "text",
+  ts: "code",
+  tsx: "code",
+  js: "code",
+  jsx: "code",
+  mjs: "code",
+  cjs: "code",
+  py: "code",
+  java: "code",
+  c: "code",
+  h: "code",
+  cpp: "code",
+  hpp: "code",
+  cs: "code",
+  go: "code",
+  rs: "code",
+  rb: "code",
+  php: "code",
+  sh: "code",
+  bash: "code",
+  ps1: "code",
+  bat: "code",
+  css: "code",
+  scss: "code",
+  less: "code",
+  sql: "code",
+  kt: "code",
+  swift: "code",
+  dart: "code",
+  lua: "code",
+  r: "code",
+  vue: "code",
+  svelte: "code",
+};
+
+export function kindOfName(name: string): FileKind {
+  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  return EXT_KINDS[ext] ?? "other";
+}
+
+const MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  odt: "application/vnd.oasis.opendocument.text",
+  rtf: "application/rtf",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  heic: "image/heic",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  mkv: "video/x-matroska",
+  avi: "video/x-msvideo",
+  m4v: "video/x-m4v",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
+  zip: "application/zip",
+  rar: "application/vnd.rar",
+  "7z": "application/x-7z-compressed",
+  tar: "application/x-tar",
+  gz: "application/gzip",
+  tgz: "application/gzip",
+  html: "text/html",
+  htm: "text/html",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+  log: "text/plain",
+  json: "application/json",
+  yaml: "text/yaml",
+  yml: "text/yaml",
+  xml: "application/xml",
+  toml: "text/plain",
+  tex: "text/plain",
+};
+
+export function mimeOfName(name: string): string {
+  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  return MIME[ext] ?? "application/octet-stream";
+}
+
+export function formatBytes(bytes?: number): string {
+  if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+export function timeAgo(ts?: number): string {
+  if (!ts) return "";
+  const diff = Date.now() - ts;
+  const sec = Math.round(diff / 1000);
+  if (sec < 45) return "just now";
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.round(hr / 24);
+  if (day < 7) return `${day}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+export function formatDateTime(ts?: number): string {
+  if (!ts) return "";
+  return new Date(ts).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function dayGroup(ts: number): string {
+  const now = new Date();
+  const then = new Date(ts);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (ts >= startOfToday) return "Today";
+  if (ts >= startOfToday - 24 * 60 * 60 * 1000) return "Yesterday";
+  if (ts >= startOfToday - 6 * 24 * 60 * 60 * 1000) return "Earlier this week";
+  return then.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
+export function baseName(p: string): string {
+  const clean = p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const index = clean.lastIndexOf("/");
+  return index >= 0 ? clean.slice(index + 1) : clean;
+}
+
+export function parentDir(p: string): string {
+  const clean = toPosix(p).replace(/\/+$/, "");
+  const index = clean.lastIndexOf("/");
+  return index > 0 ? clean.slice(0, index) : "";
+}
+
+export function dirName(p: string): string {
+  const clean = p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const index = clean.lastIndexOf("/");
+  return index > 0 ? clean.slice(0, index) : clean;
+}
+
+export function toPosix(p: string): string {
+  return p.replace(/\\/g, "/");
+}
+
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}

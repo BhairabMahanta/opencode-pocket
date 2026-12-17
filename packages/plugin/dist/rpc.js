@@ -1,0 +1,209 @@
+// opencode-pocket v0.1.0
+
+// src/rpc.ts
+import { Rpc } from "@opencode/plugin/rpc";
+var object = { type: "object" };
+var deliverable = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    path: { type: "string" },
+    directory: { type: "string" },
+    name: { type: "string" },
+    kind: { type: "string" },
+    origin: { type: "string", enum: ["agent", "auto"] },
+    title: { type: "string" },
+    note: { type: "string" },
+    sessionID: { type: "string" },
+    sessionTitle: { type: "string" },
+    size: { type: "number" },
+    mtime: { type: "number" },
+    createdAt: { type: "number" },
+    updatedAt: { type: "number" },
+    sharedAt: { type: "number" }
+  },
+  required: ["id", "path", "directory", "name", "kind", "origin", "createdAt", "updatedAt"],
+  additionalProperties: false
+};
+var change = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    path: { type: "string" },
+    directory: { type: "string" },
+    name: { type: "string" },
+    kind: { type: "string" },
+    sessionID: { type: "string" },
+    origin: { type: "string", enum: ["auto", "agent"] },
+    at: { type: "number" }
+  },
+  required: ["id", "path", "directory", "name", "kind", "sessionID", "origin", "at"],
+  additionalProperties: false
+};
+var emptyInput = { type: "object", properties: {}, additionalProperties: false };
+var listOutput = (item) => ({
+  type: "object",
+  properties: { items: { type: "array", items: item } },
+  required: ["items"],
+  additionalProperties: false
+});
+var PocketRpc = Rpc.define({
+  id: "pocket",
+  methods: {
+    info: {
+      input: emptyInput,
+      output: {
+        type: "object",
+        properties: {
+          version: { type: "string" },
+          appUrl: { type: "string" },
+          webPush: { type: "boolean" },
+          nativePush: { type: "boolean" },
+          vapidPublicKey: { type: "string" },
+          subscriptions: { type: "number" }
+        },
+        required: ["version", "webPush", "nativePush", "subscriptions"],
+        additionalProperties: false
+      }
+    },
+    deliverables: {
+      input: emptyInput,
+      output: listOutput(deliverable)
+    },
+    changes: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        additionalProperties: false
+      },
+      output: listOutput(change)
+    },
+    share: {
+      input: {
+        type: "object",
+        properties: {
+          paths: { type: "array", items: { type: "string" }, minItems: 1 },
+          title: { type: "string" },
+          note: { type: "string" },
+          sessionID: { type: "string" }
+        },
+        required: ["paths"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          items: { type: "array", items: deliverable },
+          urls: { type: "array", items: { type: "string" } }
+        },
+        required: ["items", "urls"],
+        additionalProperties: false
+      }
+    },
+    remove: {
+      input: {
+        type: "object",
+        properties: { id: { type: "string" } },
+        required: ["id"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: { ok: { type: "boolean" } },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
+    clearChanges: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: { ok: { type: "boolean" } },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
+    subscribe: {
+      input: {
+        type: "object",
+        properties: {
+          endpoint: { type: "string" },
+          keys: {
+            type: "object",
+            properties: {
+              p256dh: { type: "string" },
+              auth: { type: "string" }
+            },
+            required: ["p256dh", "auth"],
+            additionalProperties: false
+          },
+          expirationTime: { type: "number" },
+          userAgent: { type: "string" }
+        },
+        required: ["endpoint", "keys"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: { ok: { type: "boolean" }, count: { type: "number" } },
+        required: ["ok", "count"],
+        additionalProperties: false
+      }
+    },
+    unsubscribe: {
+      input: {
+        type: "object",
+        properties: { endpoint: { type: "string" } },
+        required: ["endpoint"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: { ok: { type: "boolean" }, count: { type: "number" } },
+        required: ["ok", "count"],
+        additionalProperties: false
+      }
+    },
+    testNotification: {
+      input: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          body: { type: "string" }
+        },
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          webSent: { type: "number" },
+          webFailed: { type: "number" },
+          native: { type: "boolean" },
+          errors: { type: "array", items: { type: "string" } }
+        },
+        required: ["ok", "webSent", "webFailed", "native"],
+        additionalProperties: false
+      }
+    }
+  },
+  events: {
+    updated: {
+      schema: {
+        type: "object",
+        properties: { reason: { type: "string" } },
+        required: ["reason"],
+        additionalProperties: false
+      }
+    }
+  }
+});
+var _schemaObject = object;
+export {
+  PocketRpc,
+  _schemaObject
+};

@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Api, normalizeServerUrl, type Connection } from "../lib/api";
+import type { ThemeChoice } from "../lib/connection";
+import { applyTheme } from "../lib/connection";
+import { Icon, LogoMark } from "../components/Icon";
+
+export function ConnectPage({
+  theme,
+  setTheme,
+  onConnected,
+  initial,
+}: {
+  theme: ThemeChoice;
+  setTheme: (theme: ThemeChoice) => void;
+  onConnected: (connection: Connection) => void;
+  initial?: { url?: string; password?: string };
+}) {
+  const [url, setUrl] = useState(initial?.url ?? "");
+  const [password, setPassword] = useState(initial?.password ?? "");
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  const cycleTheme = () => {
+    const next: ThemeChoice = theme === "system" ? "dark" : theme === "dark" ? "light" : "system";
+    applyTheme(next);
+    setTheme(next);
+  };
+
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoRan.current) return;
+    autoRan.current = true;
+    if (initial?.url && initial?.password) {
+      void connect(initial.url, initial.password);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function connect(rawUrl: string, rawPassword: string) {
+    if (busy) return;
+    setError(null);
+    let normalized = "";
+    try {
+      normalized = normalizeServerUrl(rawUrl);
+      if (!normalized) throw new Error("empty");
+    } catch {
+      setError("Enter a valid server URL, for example https://your-tunnel.opentunnel.xyz");
+      return;
+    }
+    setBusy(true);
+    const candidate: Connection = { url: normalized, password: rawPassword };
+    const api = new Api(candidate);
+    try {
+      await api.info();
+    } catch (err: any) {
+      setBusy(false);
+      setError(
+        err?.status === 401
+          ? "The server rejected the password. Check the password in service.json."
+          : err?.message || "Could not reach the server.",
+      );
+      return;
+    }
+    try {
+      await api.rpc("info", {});
+    } catch {
+      setBusy(false);
+      setError(
+        "Connected to OpenCode, but the Pocket plugin isn't responding. Install and enable the opencode-pocket plugin on your computer, then try again.",
+      );
+      return;
+    }
+    setBusy(false);
+    onConnected(candidate);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void connect(url, password);
+  }
+
+  return (
+    <div className="connect-page">
+      <button type="button" className="theme-fab" onClick={cycleTheme} aria-label="Change theme">
+        <Icon name={theme === "light" ? "sun" : theme === "dark" ? "moon" : "monitor"} size={19} />
+      </button>
+      <div className="connect-hero">
+        <div className="connect-logo">
+          <LogoMark size={76} />
+        </div>
+        <h1>OpenCode Pocket</h1>
+        <p>Preview, download and share the files your agent creates — straight from your phone.</p>
+      </div>
+
+      <form className="connect-card" onSubmit={submit}>
+        <label className="field">
+          <span className="field-label">Server URL</span>
+          <div className="field-input">
+            <Icon name="globe" size={18} />
+            <input
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="https://your-tunnel.opentunnel.xyz"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              required
+            />
+          </div>
+        </label>
+        <label className="field">
+          <span className="field-label">Password</span>
+          <div className="field-input">
+            <Icon name="lock" size={18} />
+            <input
+              type={showPassword ? "text" : "password"}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Server password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+            <button
+              type="button"
+              className="field-eye"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              <Icon name={showPassword ? "eyeOff" : "eye"} size={18} />
+            </button>
+          </div>
+        </label>
+
+        {error && (
+          <div className="alert alert-error">
+            <Icon name="info" size={18} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? <span className="spinner spinner-light" /> : <Icon name="arrowRight" size={19} />}
+          {busy ? "Connecting…" : "Connect"}
+        </button>
+      </form>
+
+      <div className="connect-help">
+        <button type="button" className="link-btn" onClick={() => setHelpOpen((value) => !value)}>
+          <Icon name={helpOpen ? "chevronDown" : "chevronRight"} size={16} />
+          Where do I find the URL and password?
+        </button>
+        {helpOpen && (
+          <div className="help-body">
+            <p>
+              <strong>Server URL</strong> — the address of the OpenCode server on your computer. Pairing with{" "}
+              <code>opencode pair --remote</code> shows the same tunnel URL your OpenCode app uses, like{" "}
+              <code>https://….opentunnel.xyz</code>.
+            </p>
+            <p>
+              <strong>Password</strong> — on your computer open{" "}
+              <code>~/.config/opencode/service.json</code> (Windows: <code>%USERPROFILE%\.config\opencode\service.json</code>)
+              and copy the <code>password</code> value.
+            </p>
+            <p>
+              <strong>Hosted Pocket</strong> — if this app isn't served from your computer, allow its origin on the server:{" "}
+              <code>opencode service set cors https://&lt;you&gt;.github.io</code>, then restart the service.
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="connect-foot">Local-first · files stay on your computer</div>
+    </div>
+  );
+}

@@ -1,0 +1,23 @@
+import { build } from "esbuild";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+const src = (name) => fileURLToPath(new URL(`./src/${name}`, import.meta.url));
+const outdir = fileURLToPath(new URL("./dist", import.meta.url));
+
+await build({
+  entryPoints: [src("index.ts"), src("rpc.ts")],
+  outdir,
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node20",
+  sourcemap: false,
+  minify: false,
+  external: ["@opencode/plugin", "@opencode/plugin/*"],
+  banner: {
+    js: `// opencode-pocket v${pkg.version}`,
+  },
+  logLevel: "info",
+});

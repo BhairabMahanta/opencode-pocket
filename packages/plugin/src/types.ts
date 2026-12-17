@@ -1,0 +1,87 @@
+export type FileKind =
+  | "pdf"
+  | "doc"
+  | "sheet"
+  | "slides"
+  | "image"
+  | "video"
+  | "audio"
+  | "archive"
+  | "html"
+  | "text"
+  | "code"
+  | "other";
+
+export interface Deliverable {
+  id: string;
+  /** Path relative to `directory`, POSIX separators. */
+  path: string;
+  /** Absolute location directory the file belongs to. */
+  directory: string;
+  name: string;
+  kind: FileKind;
+  origin: "agent" | "auto";
+  title?: string;
+  note?: string;
+  sessionID?: string;
+  sessionTitle?: string;
+  size?: number;
+  mtime?: number;
+  createdAt: number;
+  updatedAt: number;
+  sharedAt?: number;
+}
+
+export interface ChangeRecord {
+  id: string;
+  path: string;
+  directory: string;
+  name: string;
+  kind: FileKind;
+  sessionID: string;
+  origin: "auto" | "agent";
+  at: number;
+}
+
+export interface StoredSubscription {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  expirationTime?: number | null;
+  createdAt: number;
+  userAgent?: string;
+}
+
+export interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
+}
+
+export interface PocketState {
+  version: 1;
+  deliverables: Record<string, Deliverable>;
+  changes: ChangeRecord[];
+  subscriptions: StoredSubscription[];
+  vapid?: VapidKeys;
+}
+
+export interface PocketOptions {
+  /** Public URL of the Pocket PWA (used for tap-to-open links). */
+  pwaUrl: string | null;
+  /** Send Web Push notifications to subscribed Pocket PWAs. */
+  webPush: boolean;
+  /** Send extra phone notifications through OpenCode's native push relay (official app). */
+  nativePush: boolean;
+  /** When to send notifications. */
+  notify: "changes" | "always" | "off";
+  maxDeliverables: number;
+  maxChanges: number;
+}
+
+export const DEFAULT_OPTIONS: PocketOptions = {
+  pwaUrl: null,
+  webPush: true,
+  nativePush: true,
+  notify: "changes",
+  maxDeliverables: 300,
+  maxChanges: 500,
+};

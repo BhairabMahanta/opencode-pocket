@@ -1,0 +1,25 @@
+{
+  "name": "opencode-pocket-repo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OpenCode Pocket — preview and share files your agent creates, from your phone.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build:plugin && npm run build:pwa",
+    "build:plugin": "npm run build -w opencode-pocket",
+    "build:pwa": "npm run build -w @opencode-pocket/pwa",
+    "dev:pwa": "npm run dev -w @opencode-pocket/pwa",
+    "pair": "node scripts/pair-qr.mjs",
+    "typecheck": "npm run typecheck -w opencode-pocket && npm run typecheck -w @opencode-pocket/pwa"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "qrcode-terminal": "^0.12.0"
+  }
+}
