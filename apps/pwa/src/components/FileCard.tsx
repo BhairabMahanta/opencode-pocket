@@ -13,9 +13,8 @@ export function FileTile({ kind, size = 46 }: { kind: Deliverable["kind"]; size?
       style={{
         width: size,
         height: size,
-        background: meta.soft,
-        color: meta.color,
-        fontSize: Math.max(9, Math.round(size * 0.215)),
+        background: meta.color,
+        fontSize: Math.max(9, Math.round(size * 0.205)),
       }}
     >
       {meta.glyph}

@@ -226,23 +226,22 @@ export function Icon({
 export function LogoMark({ size = 34 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="#F25622" />
-      <rect x="21" y="10.5" width="22" height="29" rx="4" fill="#F7F0E4" stroke="#1A0F0A" strokeWidth="2.4" />
+      <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="#2B4BFF" />
+      <rect x="20" y="10" width="24" height="31" rx="4.5" fill="#F4F7FF" />
       <text
         x="32"
-        y="33"
+        y="34"
         textAnchor="middle"
-        fontFamily="'Instrument Serif', Georgia, serif"
-        fontStyle="italic"
-        fontWeight="700"
-        fontSize="25"
-        fill="#1A0F0A"
+        fontFamily="'Archivo Variable', Archivo, Arial, sans-serif"
+        fontWeight="900"
+        fontSize="23"
+        fill="#081026"
       >
         P
       </text>
-      <rect x="10.5" y="28.5" width="43" height="25" rx="5" fill="#F7F0E4" stroke="#1A0F0A" strokeWidth="2.6" />
-      <path d="M13 32.5L32 46.2l19-13.7" stroke="#1A0F0A" strokeWidth="2.4" strokeLinejoin="round" fill="none" />
-      <circle cx="32" cy="46" r="2.7" fill="#F25622" stroke="#1A0F0A" strokeWidth="1.6" />
+      <rect x="10.5" y="29" width="43" height="25.5" rx="4.5" fill="#D9FF3F" stroke="#081026" strokeWidth="2.8" />
+      <path d="M13.2 33.2L32 47.2l18.8-14" stroke="#081026" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
+      <circle cx="32" cy="47" r="3" fill="#2B4BFF" stroke="#081026" strokeWidth="1.8" />
     </svg>
   );
 }

@@ -9,9 +9,9 @@ export function EmptyEnvelope() {
           x="110"
           y="88"
           textAnchor="middle"
-          fontFamily="'Instrument Serif', Georgia, serif"
-          fontStyle="italic"
-          fontSize="58"
+          fontFamily="'Archivo Variable', Archivo, 'Helvetica Neue', Arial, sans-serif"
+          fontWeight="900"
+          fontSize="56"
           fill="var(--signal)"
         >
           P
