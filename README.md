@@ -50,33 +50,23 @@ The plugin runs **on your computer**, inside OpenCode. The Pocket app is a stati
 
 ### 1. Install the plugin
 
-From GitHub (works right now — the built plugin is committed in `packages/plugin/dist`):
+**From a local checkout (works today):**
 
 ```sh
-opencode plugin add "github:BhairabMahanta/opencode-pocket#main::path:packages/plugin"
-```
-
-From npm:
-
-```sh
-opencode plugin add opencode-pocket
-```
-
-Or from a local checkout of this repo:
-
-```sh
+git clone https://github.com/BhairabMahanta/opencode-pocket
+cd opencode-pocket
 npm install
 npm run build:plugin
 ```
 
-Then point OpenCode at your Pocket app in `~/.config/opencode/opencode.jsonc`:
+Then point OpenCode at the built package in `~/.config/opencode/opencode.jsonc` (use the real absolute path on your machine — the one below is the author's):
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "opencode-pocket", // or an absolute path to packages/plugin / the GitHub spec above
+      "package": "D:/GU/opencode-pocket/packages/plugin",
       "options": {
         "pwaUrl": "https://bhairabmahanta.github.io/opencode-pocket/"
       }
@@ -84,6 +74,14 @@ Then point OpenCode at your Pocket app in `~/.config/opencode/opencode.jsonc`:
   ]
 }
 ```
+
+**From npm (once `opencode-pocket` is published):**
+
+```sh
+opencode plugin add opencode-pocket
+```
+
+and then edit the `plugins` entry to the object form above to add `pwaUrl`. (The package is ready to publish from `packages/plugin` with `npm publish -w packages/plugin`.)
 
 `pwaUrl` is what turns `pocket_share` results into tap-to-open links, so set it to wherever you host the app.
 
@@ -93,7 +91,7 @@ Then point OpenCode at your Pocket app in `~/.config/opencode/opencode.jsonc`:
 
 **Or host your own** (fork this repo, then):
 
-- **GitHub Pages** — push to `main`. The included workflow (`.github/workflows/pages.yml`) builds `apps/pwa` and deploys it. In the repo settings set **Pages → Build and deployment → GitHub Actions**. Your app lives at `https://<username>.github.io/<repo>/`.
+- **GitHub Pages** — push to `main`. The included workflow (`.github/workflows/pages.yml`) builds `apps/pwa` and deploys it. Pages must be enabled once in the repo: **Settings → Pages → Build and deployment → Source: GitHub Actions** (the workflow also tries to enable it via `configure-pages`). Your app lives at `https://<username>.github.io/<repo>/`.
 - **Anything static** — `npm run build:pwa` produces `apps/pwa/dist/`. Upload it to Cloudflare Pages, Netlify, Vercel or your own web server. Asset paths are relative, so it works from any sub-path.
 
 **Allow the PWA's origin on your OpenCode server** (only needed for a hosted PWA — localhost dev is allowed automatically):
