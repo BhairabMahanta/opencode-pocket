@@ -54,23 +54,25 @@ The plugin runs **on your computer**, inside OpenCode. The Pocket app is a stati
 
 ### 1. Install the plugin
 
-**From a local checkout (works today):**
+**From npm (recommended):**
 
 ```sh
-git clone https://github.com/BhairabMahanta/opencode-pocket
-cd opencode-pocket
-npm install
-npm run build:plugin
+opencode plugin add opencode-pocket
 ```
 
-Then point OpenCode at the built package in `~/.config/opencode/opencode.jsonc` (use the real absolute path on your machine — the one below is the author's):
+That installs [`opencode-pocket`](https://www.npmjs.com/package/opencode-pocket) from npm and adds it to `~/.config/opencode/opencode.jsonc`. You don't need to clone this repo or host the PWA yourself — `pwaUrl` defaults to the hosted app, so chat links work out of the box. Then restart the service so it loads the plugin:
+
+```sh
+opencode service restart
+```
+
+To customize options, use the object form:
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "D:/GU/opencode-pocket/packages/plugin",
+      "package": "opencode-pocket",
       "options": {
         "pwaUrl": "https://bhairabmahanta.github.io/opencode-pocket/"
       }
@@ -79,15 +81,32 @@ Then point OpenCode at the built package in `~/.config/opencode/opencode.jsonc` 
 }
 ```
 
-**From npm (once `opencode-pocket` is published):**
+**From a local checkout (for development / unreleased changes):**
 
 ```sh
-opencode plugin add opencode-pocket
+git clone https://github.com/BhairabMahanta/opencode-pocket
+cd opencode-pocket
+npm install
+npm run build:plugin
 ```
 
-and then edit the `plugins` entry to the object form above to add `pwaUrl`. (The package is ready to publish from `packages/plugin` with `npm publish -w packages/plugin`.)
+Then point OpenCode at the built package in `~/.config/opencode/opencode.jsonc` (use the real absolute path on your machine):
 
-`pwaUrl` points at wherever you host the PWA. It defaults to the hosted copy so chat links work out of the box.
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "D:/path/to/opencode-pocket/packages/plugin",
+      "options": {
+        "pwaUrl": "https://bhairabmahanta.github.io/opencode-pocket/"
+      }
+    }
+  ]
+}
+```
+
+`pwaUrl` points at wherever you host the PWA. It defaults to the hosted copy so chat links work out of the box. To release a new version: bump the version, build, then `npm publish -w packages/plugin --access public` from the repo root.
 
 ### 2. Host the Pocket app
 
@@ -257,13 +276,13 @@ No. The copy at `https://bhairabmahanta.github.io/opencode-pocket/` is a **stati
 
 The hosted app is server-agnostic — other people can use it with their own computers:
 
-1. They install the plugin and set `pwaUrl` to the hosted app (this is the plugin's default, so links just work).
+1. They run `opencode plugin add opencode-pocket` — no repo clone needed (from npm). The plugin's default `pwaUrl` is the hosted app, so links just work.
 2. On their machine they allow the hosted origin once:
    ```sh
    opencode service set cors https://bhairabmahanta.github.io
    opencode service restart
    ```
-3. On their phone they open the hosted PWA, enter **their** server URL + password (or run `npm run pair`), and connect. Each person's password, library and push subscriptions stay on their own phone/server; nobody can see anyone else's files.
+3. On their phone they open the hosted PWA, enter **their** server URL + password, and connect. (If they cloned the repo, `npm run pair` prints a QR that fills those in.) Each person's password, library and push subscriptions stay on their own phone/server; nobody can see anyone else's files.
 
 Prefer full independence? Fork this repo, let the included workflow deploy your own Pages copy, and set `pwaUrl` + CORS to your own origin.
 
