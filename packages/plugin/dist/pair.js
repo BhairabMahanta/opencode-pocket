@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// opencode-pocket pair v0.2.4
+// opencode-pocket pair v0.3.0
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;

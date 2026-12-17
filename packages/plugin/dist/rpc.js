@@ -1,4 +1,4 @@
-// opencode-pocket v0.2.4
+// opencode-pocket v0.3.0
 
 // src/rpc.ts
 import { Rpc } from "@opencode/plugin/rpc";
@@ -60,9 +60,62 @@ var PocketRpc = Rpc.define({
           webPush: { type: "boolean" },
           nativePush: { type: "boolean" },
           vapidPublicKey: { type: "string" },
-          subscriptions: { type: "number" }
+          subscriptions: { type: "number" },
+          lanAddresses: { type: "array", items: { type: "string" } }
         },
         required: ["version", "webPush", "nativePush", "subscriptions"],
+        additionalProperties: false
+      }
+    },
+    preview: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          url: { type: "string" },
+          title: { type: "string" }
+        },
+        additionalProperties: false
+      }
+    },
+    setPreview: {
+      input: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+          url: { type: "string" },
+          title: { type: "string" }
+        },
+        required: ["sessionID", "url"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          url: { type: "string" },
+          title: { type: "string" }
+        },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
+    clearPreview: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: { ok: { type: "boolean" } },
+        required: ["ok"],
         additionalProperties: false
       }
     },

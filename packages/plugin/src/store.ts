@@ -17,12 +17,25 @@ function emptyState(): PocketState {
 
 function normalize(raw: unknown): PocketState {
   const s = (raw ?? {}) as Partial<PocketState>;
+  const previews: NonNullable<PocketState["previews"]> = {};
+  if (s.previews && typeof s.previews === "object") {
+    for (const [sessionID, entry] of Object.entries(s.previews)) {
+      if (entry && typeof entry.url === "string" && entry.url) {
+        previews[sessionID] = {
+          url: entry.url,
+          title: typeof entry.title === "string" && entry.title ? entry.title : undefined,
+          at: typeof entry.at === "number" ? entry.at : 0,
+        };
+      }
+    }
+  }
   return {
     version: 1,
     deliverables: s.deliverables && typeof s.deliverables === "object" ? s.deliverables : {},
     changes: Array.isArray(s.changes) ? s.changes : [],
     subscriptions: Array.isArray(s.subscriptions) ? s.subscriptions : [],
     vapid: s.vapid && typeof s.vapid.publicKey === "string" && typeof s.vapid.privateKey === "string" ? s.vapid : undefined,
+    previews,
   };
 }
 
@@ -71,5 +84,12 @@ export function trimState(state: PocketState, maxDeliverables: number, maxChange
   }
   if (state.changes.length > maxChanges) {
     state.changes = state.changes.slice(state.changes.length - maxChanges);
+  }
+  const previews = Object.entries(state.previews ?? {});
+  if (previews.length > 120) {
+    previews
+      .sort((a, b) => a[1].at - b[1].at)
+      .slice(0, previews.length - 120)
+      .forEach(([sessionID]) => delete state.previews![sessionID]);
   }
 }

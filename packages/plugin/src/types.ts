@@ -56,12 +56,21 @@ export interface VapidKeys {
   privateKey: string;
 }
 
+export interface StoredPreview {
+  /** Local dev-server URL the user can open live (e.g. http://localhost:5173). */
+  url: string;
+  title?: string;
+  at: number;
+}
+
 export interface PocketState {
   version: 1;
   deliverables: Record<string, Deliverable>;
   changes: ChangeRecord[];
   subscriptions: StoredSubscription[];
   vapid?: VapidKeys;
+  /** Live preview URL per session (set by the pocket_preview tool / RPC). */
+  previews?: Record<string, StoredPreview>;
 }
 
 export interface PocketOptions {

@@ -50,7 +50,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 
 ## What you get
 
-- 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, slash commands (`/review`, `/goal`, custom), Build/Plan mode switching, and a live context-window meter.
+- 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, OpenCode slash commands (`/btw`, `/compact`, `/model`, `/new`, `/review`, custom…), Build/Plan mode switching, model picker, a live context-window meter and a **Live** button that opens the web page your agent is building.
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
 - 📥 **Offline copies on your phone** — saved files preview, share and download even when your computer is off.
@@ -63,9 +63,13 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 
 ### Chat
 
-- **Slash commands** — type `/` in the message box to autocomplete from your project's commands (`/init`, `/review`, `/goal`, `/automation`, plus custom ones), or tap the `/` button to browse them. Add arguments after the command and tap send (e.g. `/review main`).
+- **Slash commands** — type `/` in the message box to autocomplete, or tap the `/` button to browse them all. Built-in OpenCode commands work on the phone: `/btw <question>` (one-shot side answer from the chat's context, not added to the conversation), `/compact`, `/model` (model picker), `/new` (new chat in this project), `/rename <title>`, `/copy`, `/context`, `/help` — plus the server commands (`/init`, `/review`, `/goal`, `/automation` and any custom project commands). Add arguments after the command and tap send (e.g. `/review main`).
 - **Modes** — tap the mode chip (top-left, e.g. **Build**) to switch the agent for this chat between **Build**, **Plan** and any other primary agents in your config. The switch applies to the session itself, so the desktop and OpenCode app see it too.
-- **Context window** — the pill on the right shows how full the context is (e.g. `Context 23% · 232k / 1M`); tap it for measured tokens, auto-compact threshold, reserve, last output/reasoning and cache stats.
+- **Context window** — the pill on the right shows how full the context is (e.g. `Context 23% · 232k / 1M`; on narrow phones just `Context 23%`); tap it for measured tokens, auto-compact threshold, reserve, last output/reasoning and cache stats.
+- **Live preview** — when your agent starts a dev server or builds a web page (it calls the `pocket_preview` tool, or Pocket spots a `http://localhost:…` URL in the chat), a **Live** chip appears next to the mode and context chips. Tap it for a full-screen viewer with an editable URL bar, reload and open-in-browser buttons:
+  - `localhost` / `127.0.0.1` / `0.0.0.0` URLs are rewritten to your computer's LAN address automatically so the phone can reach them; the preview refreshes when a turn ends.
+  - If the dev server is plain `http` and Pocket is served over `https`, browsers block embedding it inside the app — the viewer shows the resolved URL with a one-tap **Open in browser** (it stays live there, HMR included).
+  - HTTPS preview URLs (or Pocket running over http, e.g. localhost dev) embed inline in the viewer. For phone access to a localhost-only dev server, start it on `0.0.0.0` (e.g. `npm run dev -- --host`).
 - **Typing** — **Enter adds a new line** and the box grows as you type; tap the send button (or **Ctrl/Cmd+Enter** on a hardware keyboard) to send.
 
 ### Where files come from

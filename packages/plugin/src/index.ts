@@ -1,5 +1,6 @@
 import { Plugin } from "@opencode/plugin";
 import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { PocketRpc } from "./rpc.js";
 import { mutateState, readState, trimState } from "./store.js";
@@ -11,19 +12,34 @@ import {
   humanList,
   kindOf,
   normalizeOptions,
+  normalizePreviewUrl,
   resolveInDirectory,
   samePath,
   sessionDeepLink,
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.2.4";
+const VERSION = "0.3.0";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +
   "(PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool " +
   "with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on " +
-  "the phone. Do not call pocket_share for ordinary source-code edits.";
+  "the phone. Do not call pocket_share for ordinary source-code edits. " +
+  "When you build or work on a website or web app and a dev server is running (or you open a page for the user to see), call the " +
+  "pocket.preview tool with its URL (for example http://localhost:5173) so the user gets a Live button in Pocket. Prefer binding dev " +
+  "servers to 0.0.0.0 (for example add --host) so the user's phone can reach the preview on the local network.";
+
+/** Non-internal IPv4 addresses of this computer — used by Pocket to turn localhost preview URLs into LAN URLs. */
+function lanAddresses(): string[] {
+  const out: string[] = [];
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      if (entry.family === "IPv4" && !entry.internal && entry.address) out.push(entry.address);
+    }
+  }
+  return [...new Set(out)];
+}
 
 type Outcome = "succeeded" | "failed" | "interrupted";
 
@@ -310,7 +326,37 @@ export default Plugin.define({
           nativePush: options.nativePush,
           vapidPublicKey: options.webPush ? state.vapid?.publicKey : undefined,
           subscriptions: state.subscriptions.length,
+          lanAddresses: lanAddresses(),
         } as any);
+      },
+      preview: async (input: unknown) => {
+        const { sessionID } = (input ?? {}) as { sessionID?: string };
+        if (!sessionID) return {};
+        const state = await readState();
+        const entry = state.previews?.[sessionID];
+        return compact({ url: entry?.url, title: entry?.title } as any);
+      },
+      setPreview: async (input: unknown) => {
+        const data = (input ?? {}) as { sessionID?: string; url?: string; title?: string };
+        const url = normalizePreviewUrl(data.url ?? "");
+        if (!data.sessionID || !url) return { ok: false };
+        const title = typeof data.title === "string" && data.title.trim() ? data.title.trim().slice(0, 80) : undefined;
+        await mutateState((state) => {
+          if (!state.previews) state.previews = {};
+          state.previews[data.sessionID!] = compact({ url, title, at: Date.now() });
+          trimState(state, options.maxDeliverables, options.maxChanges);
+        });
+        emitUpdated("preview");
+        return compact({ ok: true, url, title } as any);
+      },
+      clearPreview: async (input: unknown) => {
+        const { sessionID } = (input ?? {}) as { sessionID?: string };
+        if (!sessionID) return { ok: false };
+        await mutateState((state) => {
+          if (state.previews) delete state.previews[sessionID];
+        });
+        emitUpdated("preview");
+        return { ok: true };
       },
       deliverables: async () => {
         const state = await readState();
@@ -494,6 +540,49 @@ export default Plugin.define({
           return {
             content,
             metadata: { items: result.items, urls: result.urls },
+          };
+        },
+      });
+      editor.add({
+        name: "preview",
+        description:
+          "Expose a live web preview URL for the current chat (a running dev server or web page the user should see, e.g. http://localhost:5173). " +
+          "Call this when you build or change a website/web app and a dev server is running, or when the user asks to view the page. " +
+          "Pocket shows a Live button at the top of the chat that opens the URL in the user's phone browser or in-app viewer. " +
+          "If the dev server only listens on localhost, restart it bound to 0.0.0.0 (e.g. --host) so the phone can reach it.",
+        input: {
+          type: "object",
+          properties: {
+            url: { type: "string", description: "HTTP(S) URL to preview, e.g. http://localhost:5173" },
+            title: { type: "string", description: "Optional short label, e.g. the page or app name." },
+          },
+          required: ["url"],
+          additionalProperties: false,
+        },
+        options: { namespace: "pocket", codemode: true },
+        execute: async (input: unknown, toolCtx: any) => {
+          const data = (input ?? {}) as { url?: unknown; title?: unknown };
+          const url = normalizePreviewUrl(typeof data.url === "string" ? data.url : "");
+          if (!url) {
+            return { content: "pocket_preview: pass an http(s) URL, for example http://localhost:5173." };
+          }
+          const sessionID: string | undefined = toolCtx?.sessionID;
+          if (!sessionID) {
+            return { content: "pocket_preview: no active session — the preview URL was not saved." };
+          }
+          const title = typeof data.title === "string" && data.title.trim() ? data.title.trim().slice(0, 80) : undefined;
+          await mutateState((state) => {
+            if (!state.previews) state.previews = {};
+            state.previews[sessionID] = compact({ url, title, at: Date.now() });
+            trimState(state, options.maxDeliverables, options.maxChanges);
+          });
+          emitUpdated("preview");
+          return {
+            content:
+              `Live preview set for this chat: ${url}. The user now sees a Live button at the top of this chat in Pocket ` +
+              `(on their phone, localhost is replaced with this computer's LAN address automatically). ` +
+              `If the page is not reachable from the phone, make sure the dev server listens on 0.0.0.0.`,
+            metadata: { url, title },
           };
         },
       });

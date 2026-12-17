@@ -48,6 +48,21 @@ export interface PocketInfo {
   nativePush: boolean;
   vapidPublicKey?: string;
   subscriptions: number;
+  lanAddresses?: string[];
+}
+
+export interface PreviewInfo {
+  url?: string;
+  title?: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  modelID?: string;
+  providerID?: string;
+  name?: string;
+  type?: string;
+  family?: string;
 }
 
 export interface ServerInfo {

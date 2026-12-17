@@ -1,4 +1,4 @@
-// opencode-pocket v0.2.4
+// opencode-pocket v0.3.0
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -5280,7 +5280,7 @@ var require_vapid_helper = __commonJS({
     var crypto2 = __require("crypto");
     var asn1 = require_asn1();
     var jws = require_jws();
-    var { URL } = __require("url");
+    var { URL: URL2 } = __require("url");
     var WebPushConstants = require_web_push_constants();
     var urlBase64Helper = require_urlsafe_base64_helper();
     var DEFAULT_EXPIRATION_SECONDS = 12 * 60 * 60;
@@ -5332,7 +5332,7 @@ var require_vapid_helper = __commonJS({
       }
       let subjectParseResult = null;
       try {
-        subjectParseResult = new URL(subject);
+        subjectParseResult = new URL2(subject);
       } catch (err) {
         throw new Error("Vapid subject is not a valid URL. " + subject);
       }
@@ -5398,7 +5398,7 @@ var require_vapid_helper = __commonJS({
         throw new Error("The audience value must be a string containing the origin of a push service. " + audience);
       }
       try {
-        new URL(audience);
+        new URL2(audience);
       } catch (err) {
         throw new Error("VAPID audience is not a url. " + audience);
       }
@@ -7406,6 +7406,7 @@ var require_src2 = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 import { promises as fs2 } from "node:fs";
+import os2 from "node:os";
 import path3 from "node:path";
 
 // src/rpc.ts
@@ -7467,9 +7468,62 @@ var PocketRpc = Rpc.define({
           webPush: { type: "boolean" },
           nativePush: { type: "boolean" },
           vapidPublicKey: { type: "string" },
-          subscriptions: { type: "number" }
+          subscriptions: { type: "number" },
+          lanAddresses: { type: "array", items: { type: "string" } }
         },
         required: ["version", "webPush", "nativePush", "subscriptions"],
+        additionalProperties: false
+      }
+    },
+    preview: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          url: { type: "string" },
+          title: { type: "string" }
+        },
+        additionalProperties: false
+      }
+    },
+    setPreview: {
+      input: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+          url: { type: "string" },
+          title: { type: "string" }
+        },
+        required: ["sessionID", "url"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          url: { type: "string" },
+          title: { type: "string" }
+        },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
+    clearPreview: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: { ok: { type: "boolean" } },
+        required: ["ok"],
         additionalProperties: false
       }
     },
@@ -7625,12 +7679,25 @@ function emptyState() {
 }
 function normalize(raw) {
   const s = raw ?? {};
+  const previews = {};
+  if (s.previews && typeof s.previews === "object") {
+    for (const [sessionID, entry] of Object.entries(s.previews)) {
+      if (entry && typeof entry.url === "string" && entry.url) {
+        previews[sessionID] = {
+          url: entry.url,
+          title: typeof entry.title === "string" && entry.title ? entry.title : void 0,
+          at: typeof entry.at === "number" ? entry.at : 0
+        };
+      }
+    }
+  }
   return {
     version: 1,
     deliverables: s.deliverables && typeof s.deliverables === "object" ? s.deliverables : {},
     changes: Array.isArray(s.changes) ? s.changes : [],
     subscriptions: Array.isArray(s.subscriptions) ? s.subscriptions : [],
-    vapid: s.vapid && typeof s.vapid.publicKey === "string" && typeof s.vapid.privateKey === "string" ? s.vapid : void 0
+    vapid: s.vapid && typeof s.vapid.publicKey === "string" && typeof s.vapid.privateKey === "string" ? s.vapid : void 0,
+    previews
   };
 }
 async function readState() {
@@ -7670,6 +7737,10 @@ function trimState(state, maxDeliverables, maxChanges) {
   }
   if (state.changes.length > maxChanges) {
     state.changes = state.changes.slice(state.changes.length - maxChanges);
+  }
+  const previews = Object.entries(state.previews ?? {});
+  if (previews.length > 120) {
+    previews.sort((a, b) => a[1].at - b[1].at).slice(0, previews.length - 120).forEach(([sessionID]) => delete state.previews[sessionID]);
   }
 }
 
@@ -7876,6 +7947,21 @@ function normalizeOptions(raw) {
     maxChanges: typeof o.maxChanges === "number" && o.maxChanges > 0 ? Math.floor(o.maxChanges) : defaults.maxChanges
   };
 }
+function normalizePreviewUrl(raw) {
+  let value = String(raw ?? "").trim();
+  if (!value) return null;
+  if (!/^https?:\/\//i.test(value)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[\w.-]+:\d/.test(value)) return null;
+    value = `http://${value}`;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
 function fileDeepLink(pwaUrl, params) {
   if (!pwaUrl) return null;
   const q = new URLSearchParams();
@@ -7890,8 +7976,17 @@ function sessionDeepLink(pwaUrl, sessionID) {
 }
 
 // src/index.ts
-var VERSION = "0.2.4";
-var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits.";
+var VERSION = "0.3.0";
+var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits. When you build or work on a website or web app and a dev server is running (or you open a page for the user to see), call the pocket.preview tool with its URL (for example http://localhost:5173) so the user gets a Live button in Pocket. Prefer binding dev servers to 0.0.0.0 (for example add --host) so the user's phone can reach the preview on the local network.";
+function lanAddresses() {
+  const out = [];
+  for (const entries of Object.values(os2.networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      if (entry.family === "IPv4" && !entry.internal && entry.address) out.push(entry.address);
+    }
+  }
+  return [...new Set(out)];
+}
 function compact(value) {
   const record = value;
   for (const key of Object.keys(record)) {
@@ -8129,8 +8224,38 @@ var index_default = Plugin.define({
           webPush: options.webPush,
           nativePush: options.nativePush,
           vapidPublicKey: options.webPush ? state.vapid?.publicKey : void 0,
-          subscriptions: state.subscriptions.length
+          subscriptions: state.subscriptions.length,
+          lanAddresses: lanAddresses()
         });
+      },
+      preview: async (input) => {
+        const { sessionID } = input ?? {};
+        if (!sessionID) return {};
+        const state = await readState();
+        const entry = state.previews?.[sessionID];
+        return compact({ url: entry?.url, title: entry?.title });
+      },
+      setPreview: async (input) => {
+        const data = input ?? {};
+        const url = normalizePreviewUrl(data.url ?? "");
+        if (!data.sessionID || !url) return { ok: false };
+        const title = typeof data.title === "string" && data.title.trim() ? data.title.trim().slice(0, 80) : void 0;
+        await mutateState((state) => {
+          if (!state.previews) state.previews = {};
+          state.previews[data.sessionID] = compact({ url, title, at: Date.now() });
+          trimState(state, options.maxDeliverables, options.maxChanges);
+        });
+        emitUpdated("preview");
+        return compact({ ok: true, url, title });
+      },
+      clearPreview: async (input) => {
+        const { sessionID } = input ?? {};
+        if (!sessionID) return { ok: false };
+        await mutateState((state) => {
+          if (state.previews) delete state.previews[sessionID];
+        });
+        emitUpdated("preview");
+        return { ok: true };
       },
       deliverables: async () => {
         const state = await readState();
@@ -8303,6 +8428,42 @@ ${lines.join("\n")}`;
           return {
             content,
             metadata: { items: result.items, urls: result.urls }
+          };
+        }
+      });
+      editor.add({
+        name: "preview",
+        description: "Expose a live web preview URL for the current chat (a running dev server or web page the user should see, e.g. http://localhost:5173). Call this when you build or change a website/web app and a dev server is running, or when the user asks to view the page. Pocket shows a Live button at the top of the chat that opens the URL in the user's phone browser or in-app viewer. If the dev server only listens on localhost, restart it bound to 0.0.0.0 (e.g. --host) so the phone can reach it.",
+        input: {
+          type: "object",
+          properties: {
+            url: { type: "string", description: "HTTP(S) URL to preview, e.g. http://localhost:5173" },
+            title: { type: "string", description: "Optional short label, e.g. the page or app name." }
+          },
+          required: ["url"],
+          additionalProperties: false
+        },
+        options: { namespace: "pocket", codemode: true },
+        execute: async (input, toolCtx) => {
+          const data = input ?? {};
+          const url = normalizePreviewUrl(typeof data.url === "string" ? data.url : "");
+          if (!url) {
+            return { content: "pocket_preview: pass an http(s) URL, for example http://localhost:5173." };
+          }
+          const sessionID = toolCtx?.sessionID;
+          if (!sessionID) {
+            return { content: "pocket_preview: no active session \u2014 the preview URL was not saved." };
+          }
+          const title = typeof data.title === "string" && data.title.trim() ? data.title.trim().slice(0, 80) : void 0;
+          await mutateState((state) => {
+            if (!state.previews) state.previews = {};
+            state.previews[sessionID] = compact({ url, title, at: Date.now() });
+            trimState(state, options.maxDeliverables, options.maxChanges);
+          });
+          emitUpdated("preview");
+          return {
+            content: `Live preview set for this chat: ${url}. The user now sees a Live button at the top of this chat in Pocket (on their phone, localhost is replaced with this computer's LAN address automatically). If the page is not reachable from the phone, make sure the dev server listens on 0.0.0.0.`,
+            metadata: { url, title }
           };
         }
       });

@@ -194,6 +194,23 @@ export function normalizeOptions(raw: unknown): PocketOptions {
   };
 }
 
+/** Normalize a dev-server URL for live preview. Returns null unless it is http(s). */
+export function normalizePreviewUrl(raw: string): string | null {
+  let value = String(raw ?? "").trim();
+  if (!value) return null;
+  if (!/^https?:\/\//i.test(value)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[\w.-]+:\d/.test(value)) return null;
+    value = `http://${value}`;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Build the tap-to-open PWA link for a file. */
 export function fileDeepLink(pwaUrl: string | null, params: { directory: string; path: string; sessionID?: string }): string | null {
   if (!pwaUrl) return null;

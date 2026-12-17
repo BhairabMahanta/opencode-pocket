@@ -7,15 +7,25 @@ import { EmptyState } from "../components/FileCard";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { baseName, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
+import {
+  canEmbedPreview,
+  extractPreviewCandidates,
+  normalizePreviewUrl,
+  resolvePreviewTarget,
+  withPreviewNonce,
+} from "../lib/preview";
 import { goBack, navigate } from "../lib/router";
 import { isSafeRoot, safeProjectDirs } from "../lib/safety";
+import { copyText } from "../lib/share";
 import type {
   AgentInfo,
   ChatMessage,
   ChatPart,
   CommandInfo,
   ContextUsage,
+  ModelInfo,
   PermissionRequest,
+  PreviewInfo,
   SessionInfo,
 } from "../lib/types";
 
@@ -53,6 +63,43 @@ function agentDisplayName(agent: AgentInfo | undefined, id: string | undefined):
 /** `/name args` on one line — the shape OpenCode slash commands use. */
 const SLASH_COMMAND_RE = /^\/([a-zA-Z0-9_:.-]+)(?:\s+([\s\S]*))?$/;
 
+/** Built-in OpenCode TUI commands Pocket implements client-side (plus a couple of Pocket conveniences). */
+const POCKET_COMMANDS: CommandInfo[] = [
+  { name: "btw", description: "Quick side question — answered from this chat's context, not added to the conversation" },
+  { name: "compact", description: "Compact this session's context now" },
+  { name: "new", description: "Start a new chat in this project" },
+  { name: "rename", description: "Rename this chat: /rename New title" },
+  { name: "model", description: "Switch the model for this chat" },
+  { name: "copy", description: "Copy the last assistant reply" },
+  { name: "context", description: "Show context window usage" },
+  { name: "help", description: "List all commands" },
+];
+
+const PREVIEW_STORE_KEY = "opencode-pocket.preview.v1";
+
+function loadManualPreview(sessionID: string): string {
+  try {
+    const raw = localStorage.getItem(PREVIEW_STORE_KEY);
+    if (!raw) return "";
+    const map = JSON.parse(raw) as Record<string, string>;
+    return typeof map[sessionID] === "string" ? map[sessionID] : "";
+  } catch {
+    return "";
+  }
+}
+
+function saveManualPreview(sessionID: string, url: string): void {
+  try {
+    const raw = localStorage.getItem(PREVIEW_STORE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    if (url) map[sessionID] = url;
+    else delete map[sessionID];
+    localStorage.setItem(PREVIEW_STORE_KEY, JSON.stringify(map));
+  } catch {
+    // storage unavailable — ignore
+  }
+}
+
 const CHAT_EVENTS = [
   "session.text.started",
   "session.text.delta",
@@ -76,6 +123,7 @@ const CHAT_EVENTS = [
   "session.compaction.started",
   "session.compaction.ended",
   "session.compaction.failed",
+  "rpc.pocket.updated",
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -386,7 +434,7 @@ function NewChatSheet({
 /* -------------------------------------------------------------------------- */
 
 export function ChatSessionPage({ id }: { id: string }) {
-  const { api, offline, toast, refresh } = useApp();
+  const { api, offline, toast, refresh, pocket, serverInfo } = useApp();
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -407,12 +455,27 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [switchingAgent, setSwitchingAgent] = useState<string | null>(null);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelQuery, setModelQuery] = useState("");
+  const [switchingModel, setSwitchingModel] = useState<string | null>(null);
+  const [sideLoading, setSideLoading] = useState<string | null>(null);
+  const [sideAnswer, setSideAnswer] = useState<{ question: string; text: string } | null>(null);
+  const [pluginPreview, setPluginPreview] = useState<PreviewInfo | null>(null);
+  const [manualPreview, setManualPreview] = useState<string>(() => loadManualPreview(id));
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewerDraft, setViewerDraft] = useState("");
+  const [frameNonce, setFrameNonce] = useState(0);
 
   const liveRef = useRef<Record<string, string>>({});
   const liveFlushTimer = useRef<number | undefined>(undefined);
   const timelineTimer = useRef<number | undefined>(undefined);
   const usageTimer = useRef<number | undefined>(undefined);
   const commandsRef = useRef<CommandInfo[]>([]);
+  const pocketCommandRef = useRef<(name: string, args: string) => Promise<boolean>>(async () => false);
+  const sideReqRef = useRef(0);
+  const prevBusyRef = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const mountedRef = useRef(true);
@@ -424,9 +487,25 @@ export function ChatSessionPage({ id }: { id: string }) {
     messagesRef.current = messages;
   }, [messages]);
 
-  useEffect(() => {
-    commandsRef.current = commands;
+  const allCommands = useMemo(() => {
+    const own = new Set(POCKET_COMMANDS.map((item) => item.name));
+    return [...POCKET_COMMANDS, ...commands.filter((item) => !own.has(item.name))];
   }, [commands]);
+
+  useEffect(() => {
+    commandsRef.current = allCommands;
+  }, [allCommands]);
+
+  // Opening a different chat (e.g. via /new) resets per-session viewer state.
+  useEffect(() => {
+    setManualPreview(loadManualPreview(id));
+    setPluginPreview(null);
+    setViewerOpen(false);
+    setSideAnswer(null);
+    setSideLoading(null);
+    setModels([]);
+    setModelOpen(false);
+  }, [id]);
 
   const refreshSessionInfo = useCallback(async () => {
     if (offline) return;
@@ -489,6 +568,16 @@ export function ChatSessionPage({ id }: { id: string }) {
     [offline, refreshUsage],
   );
 
+  const refreshPreview = useCallback(async () => {
+    if (offline) return;
+    try {
+      const info = await api.preview(id);
+      if (mountedRef.current) setPluginPreview(info?.url ? info : null);
+    } catch {
+      // preview RPC not available (older plugin) — auto-detection still works
+    }
+  }, [api, id, offline]);
+
   const refreshPermissions = useCallback(async () => {
     if (offline) return;
     try {
@@ -534,6 +623,12 @@ export function ChatSessionPage({ id }: { id: string }) {
           .contextUsage(id)
           .then((next) => {
             if (mountedRef.current && next) setUsage(next);
+          })
+          .catch(() => {});
+        void api
+          .preview(id)
+          .then((info) => {
+            if (mountedRef.current) setPluginPreview(info?.url ? info : null);
           })
           .catch(() => {});
       } catch (err: any) {
@@ -652,6 +747,9 @@ export function ChatSessionPage({ id }: { id: string }) {
                 scheduleTimelineRefresh(160);
                 void refreshSessionInfo();
                 break;
+              case "rpc.pocket.updated":
+                void refreshPreview();
+                break;
               case "session.inbox.delivered":
               case "session.inbox.enqueued":
                 scheduleTimelineRefresh(120);
@@ -693,7 +791,7 @@ export function ChatSessionPage({ id }: { id: string }) {
       if (usageTimer.current) window.clearTimeout(usageTimer.current);
       if (liveFlushTimer.current) window.clearTimeout(liveFlushTimer.current);
     };
-  }, [api, id, offline, blocked, refreshSessionInfo, scheduleTimelineRefresh, scheduleUsageRefresh, toast]);
+  }, [api, id, offline, blocked, refreshSessionInfo, refreshPreview, scheduleTimelineRefresh, scheduleUsageRefresh, toast]);
 
   // Keep the newest content in view when the user is already near the bottom.
   const liveText = Object.values(live).join("");
@@ -718,6 +816,9 @@ export function ChatSessionPage({ id }: { id: string }) {
       const known = commandsRef.current;
       const cmdName = match?.[1];
       const cmdArgs = (match?.[2] ?? "").trim();
+      if (cmdName && POCKET_COMMANDS.some((item) => item.name === cmdName)) {
+        return await pocketCommandRef.current(cmdName, cmdArgs);
+      }
       const asCommand = !!cmdName && known.some((item) => item.name === cmdName);
       try {
         if (asCommand) await api.runCommand(id, cmdName!, cmdArgs);
@@ -840,6 +941,166 @@ export function ChatSessionPage({ id }: { id: string }) {
     }
   }
 
+  async function openModelSheet(prefill = "") {
+    setModelQuery(prefill);
+    setModelOpen(true);
+    if (offline || !sessionDir || !isSafeRoot(sessionDir)) return;
+    setModelsLoading(true);
+    try {
+      const list = await api.models(sessionDir);
+      if (mountedRef.current) setModels(list);
+    } catch (err: any) {
+      toast(err?.message ?? "Could not load models");
+    } finally {
+      if (mountedRef.current) setModelsLoading(false);
+    }
+  }
+
+  async function chooseModel(model: ModelInfo) {
+    if (switchingModel || !model.providerID) return;
+    const current = session?.model;
+    if (current && current.id === model.id && current.providerID === model.providerID) {
+      setModelOpen(false);
+      return;
+    }
+    setSwitchingModel(model.id);
+    try {
+      await api.switchModel(id, { id: model.id, providerID: model.providerID });
+      setSession((prev) => (prev ? { ...prev, model: { id: model.id, providerID: model.providerID } } : prev));
+      setModelOpen(false);
+      toast(`Model: ${model.name || model.id}`);
+      scheduleTimelineRefresh(200);
+      void refreshSessionInfo();
+    } catch (err: any) {
+      toast(err?.message ?? "Could not switch model");
+    } finally {
+      setSwitchingModel(null);
+    }
+  }
+
+  function closeAside() {
+    sideReqRef.current += 1;
+    setSideAnswer(null);
+    setSideLoading(null);
+  }
+
+  function openViewer() {
+    setViewerDraft(previewTargetUrl || previewRaw);
+    setViewerOpen(true);
+    setFrameNonce((value) => value + 1);
+  }
+
+  function applyViewerUrl(raw: string) {
+    const normalized = normalizePreviewUrl(raw);
+    if (!normalized) {
+      toast("Enter a valid http(s) URL");
+      return;
+    }
+    setManualPreview(normalized);
+    saveManualPreview(id, normalized);
+    const resolved = resolvePreviewTarget(normalized, { connectionUrl: api.base, lanAddresses: pocket?.lanAddresses });
+    setViewerDraft(resolved?.url ?? normalized);
+    setFrameNonce((value) => value + 1);
+  }
+
+  // Built-in commands handled on the phone (the TUI equivalents that make sense in Pocket).
+  pocketCommandRef.current = async (name: string, args: string): Promise<boolean> => {
+    switch (name) {
+      case "btw": {
+        if (!args) {
+          toast("Usage: /btw <question>");
+          return false;
+        }
+        const req = ++sideReqRef.current;
+        setSideAnswer(null);
+        setSideLoading(args);
+        try {
+          const text = await api.aside(id, args);
+          if (sideReqRef.current !== req) return true;
+          setSideAnswer({ question: args, text: text || "_(no answer)_" });
+          setSideLoading(null);
+          return true;
+        } catch (err: any) {
+          if (sideReqRef.current === req) setSideLoading(null);
+          toast(err?.message ?? "Side question failed");
+          return false;
+        }
+      }
+      case "compact":
+        try {
+          await api.compactSession(id);
+          setBusy(true);
+          toast("Compacting context…");
+          scheduleTimelineRefresh(400);
+          scheduleUsageRefresh(700);
+          return true;
+        } catch (err: any) {
+          toast(err?.message ?? "Could not compact context");
+          return false;
+        }
+      case "new":
+        try {
+          if (!sessionDir || !isSafeRoot(sessionDir)) return false;
+          const created = await api.createSession(sessionDir);
+          navigate({ name: "chatSession", id: created.id });
+          return true;
+        } catch (err: any) {
+          toast(err?.message ?? "Could not start a new chat");
+          return false;
+        }
+      case "rename":
+        if (!args) {
+          toast("Usage: /rename New title");
+          return false;
+        }
+        try {
+          await api.renameSession(id, args);
+          setSession((prev) => (prev ? { ...prev, title: args } : prev));
+          toast("Renamed");
+          void refreshSessionInfo();
+          return true;
+        } catch (err: any) {
+          toast(err?.message ?? "Could not rename this chat");
+          return false;
+        }
+      case "model":
+        void openModelSheet(args);
+        return true;
+      case "copy": {
+        const last = [...messagesRef.current]
+          .reverse()
+          .find(
+            (message) =>
+              message.type === "assistant" &&
+              Array.isArray(message.content) &&
+              message.content.some((part) => (part as any).type === "text" && String((part as any).text ?? "").trim()),
+          );
+        const text = last
+          ? (last.content as any[])
+              .filter((part) => part.type === "text")
+              .map((part) => String(part.text ?? ""))
+              .join("\n\n")
+              .trim()
+          : "";
+        if (!text) {
+          toast("Nothing to copy yet");
+          return true;
+        }
+        const ok = await copyText(text);
+        toast(ok ? "Copied last reply" : "Could not copy to clipboard");
+        return true;
+      }
+      case "context":
+        setContextOpen(true);
+        return true;
+      case "help":
+        setCommandsOpen(true);
+        return true;
+      default:
+        return false;
+    }
+  };
+
   // Slash-command autocomplete while the draft is just "/something".
   const slashQuery = useMemo(() => {
     const match = /^\/([a-zA-Z0-9_:.-]*)$/.exec(draft);
@@ -847,9 +1108,45 @@ export function ChatSessionPage({ id }: { id: string }) {
   }, [draft]);
   const commandSuggestions = useMemo(() => {
     if (slashQuery === null) return [];
-    return commands.filter((item) => item.name.toLowerCase().includes(slashQuery)).slice(0, 8);
-  }, [commands, slashQuery]);
+    return allCommands
+      .filter((item) => item.name.toLowerCase().includes(slashQuery))
+      .sort(
+        (a, b) =>
+          Number(b.name.toLowerCase().startsWith(slashQuery)) - Number(a.name.toLowerCase().startsWith(slashQuery)),
+      )
+      .slice(0, 12);
+  }, [allCommands, slashQuery]);
   const showCommandMenu = !offline && !error && slashQuery !== null && commandSuggestions.length > 0 && !commandsOpen;
+
+  // ---- Live preview: plugin-registered URL > manual override > auto-detected from the conversation.
+  const detectedPreview = useMemo(() => {
+    const ignore = [api.base, ...(serverInfo?.urls ?? [])];
+    return extractPreviewCandidates(messages, ignore)[0] ?? "";
+  }, [api.base, messages, serverInfo]);
+  const previewRaw = manualPreview || pluginPreview?.url || detectedPreview || "";
+  const previewTargetUrl = useMemo(() => {
+    if (!previewRaw) return "";
+    return resolvePreviewTarget(previewRaw, { connectionUrl: api.base, lanAddresses: pocket?.lanAddresses })?.url ?? "";
+  }, [previewRaw, api.base, pocket]);
+  const pageProtocol = typeof window !== "undefined" ? window.location.protocol : "https:";
+  const embeddability = useMemo(
+    () => (previewTargetUrl ? canEmbedPreview(previewTargetUrl, pageProtocol) : { embed: false, reason: "invalid" as const }),
+    [previewTargetUrl, pageProtocol],
+  );
+  const previewTitle = pluginPreview?.title || "";
+
+  // Refresh the embedded preview when a turn finishes while the viewer is open.
+  useEffect(() => {
+    const wasBusy = prevBusyRef.current;
+    prevBusyRef.current = busy;
+    if (wasBusy && !busy && viewerOpen) setFrameNonce((value) => value + 1);
+  }, [busy, viewerOpen]);
+
+  const filteredModels = useMemo(() => {
+    const q = modelQuery.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter((model) => `${model.name ?? ""} ${model.id} ${model.providerID ?? ""}`.toLowerCase().includes(q));
+  }, [models, modelQuery]);
 
   // Context-window figures.
   const usageWindow = usage?.window;
@@ -904,6 +1201,20 @@ export function ChatSessionPage({ id }: { id: string }) {
             <span className="chip-text">{agentLabel}</span>
             <Icon name="chevronDown" size={13} />
           </button>
+          {previewTargetUrl && (
+            <button
+              type="button"
+              className={`chat-tool-chip live-chip${busy ? " live-busy" : ""}`}
+              onClick={openViewer}
+              aria-label="Live preview"
+              title="Live preview"
+            >
+              <Icon name="globe" size={14} />
+              <span className="chip-text">Live</span>
+              <span className="live-dot" aria-hidden="true" />
+            </button>
+          )}
+          <span className="chat-tools-spacer" aria-hidden="true" />
           {contextLimit > 0 && (
             <button
               type="button"
@@ -1141,11 +1452,11 @@ export function ChatSessionPage({ id }: { id: string }) {
       </Sheet>
 
       <Sheet open={commandsOpen} title="Commands" onClose={() => setCommandsOpen(false)}>
-        {commands.length === 0 ? (
+        {allCommands.length === 0 ? (
           <div className="command-empty">No slash commands found for this project.</div>
         ) : (
           <div className="command-list" role="listbox" aria-label="Slash commands">
-            {commands.map((item) => (
+            {allCommands.map((item) => (
               <button type="button" key={item.name} className="command-sheet-item" onClick={() => applyCommand(item.name)}>
                 <span className="command-sheet-name">/{item.name}</span>
                 {item.description && <span className="command-sheet-desc">{item.description}</span>}
@@ -1154,8 +1465,8 @@ export function ChatSessionPage({ id }: { id: string }) {
           </div>
         )}
         <p className="sheet-hint">
-          Type / in the message box to pick a command, add arguments after it (e.g. /review fix the header), then tap send.
-          Project-defined commands appear here too.
+          Type / in the message box to pick a command, add arguments after it (e.g. /btw what changed? or /review main), then tap
+          send. Built-in OpenCode commands and project commands are both listed here.
         </p>
       </Sheet>
 
@@ -1231,6 +1542,216 @@ export function ChatSessionPage({ id }: { id: string }) {
           <div className="command-empty">Context usage isn’t available for this chat yet.</div>
         )}
       </Sheet>
+
+      <Sheet open={!!sideLoading || !!sideAnswer} title="/btw" onClose={closeAside}>
+        {sideLoading ? (
+          <div className="aside-loading">
+            <span className="spinner" />
+            <span>Asking from this chat's context…</span>
+          </div>
+        ) : sideAnswer ? (
+          <div className="aside-answer">
+            <div className="aside-question">{sideAnswer.question}</div>
+            <div className="aside-body">
+              <MarkdownText text={sideAnswer.text} />
+            </div>
+            <div className="panel-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                onClick={async () => {
+                  const ok = await copyText(sideAnswer.text);
+                  toast(ok ? "Copied" : "Could not copy to clipboard");
+                }}
+              >
+                <Icon name="copy" size={15} />
+                Copy answer
+              </button>
+              <button type="button" className="btn btn-primary btn-small" onClick={closeAside}>
+                Done
+              </button>
+            </div>
+            <p className="sheet-hint">Side answers use this chat's context but are not added to the conversation.</p>
+          </div>
+        ) : null}
+      </Sheet>
+
+      <Sheet open={modelOpen} title="Model" onClose={() => setModelOpen(false)}>
+        <div className="model-sheet">
+          <input
+            className="field-input model-search"
+            type="search"
+            placeholder="Search models…"
+            value={modelQuery}
+            onChange={(event) => setModelQuery(event.target.value)}
+            aria-label="Search models"
+          />
+          {modelsLoading && models.length === 0 ? (
+            <div className="aside-loading">
+              <span className="spinner" />
+              <span>Loading models…</span>
+            </div>
+          ) : (
+            <div className="model-list" role="listbox" aria-label="Models">
+              {filteredModels.map((model) => {
+                const active = session?.model?.id === model.id && session?.model?.providerID === model.providerID;
+                const label = model.name || model.id;
+                return (
+                  <button
+                    type="button"
+                    key={`${model.providerID}/${model.id}`}
+                    role="option"
+                    aria-selected={active}
+                    className={`model-option${active ? " active" : ""}`}
+                    disabled={!!switchingModel}
+                    onClick={() => void chooseModel(model)}
+                  >
+                    <span className="model-option-top">
+                      <span className="model-option-name">{label}</span>
+                      {switchingModel === model.id ? <span className="spinner" /> : active ? <Icon name="check" size={16} /> : null}
+                    </span>
+                    <span className="model-option-meta">
+                      {model.providerID}
+                      {model.id !== label ? ` · ${model.id}` : ""}
+                    </span>
+                  </button>
+                );
+              })}
+              {!modelsLoading && filteredModels.length === 0 && (
+                <div className="command-empty">No models match “{modelQuery}”.</div>
+              )}
+            </div>
+          )}
+          <p className="sheet-hint">Switches the model for this chat — the same model list OpenCode uses.</p>
+        </div>
+      </Sheet>
+
+      {viewerOpen && previewTargetUrl && (
+        <div className="preview-viewer" role="dialog" aria-label="Live preview">
+          <header className="pv-bar">
+            <button
+              type="button"
+              className="icon-btn bordered pv-icon"
+              onClick={() => setViewerOpen(false)}
+              aria-label="Back to chat"
+            >
+              <Icon name="back" size={20} />
+            </button>
+            <form
+              className="pv-urlform"
+              onSubmit={(event) => {
+                event.preventDefault();
+                applyViewerUrl(viewerDraft);
+              }}
+            >
+              <input
+                className="pv-url"
+                value={viewerDraft}
+                onChange={(event) => setViewerDraft(event.target.value)}
+                placeholder="http://localhost:5173"
+                inputMode="url"
+                enterKeyHint="go"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-label="Preview URL"
+              />
+            </form>
+            <button
+              type="button"
+              className="icon-btn bordered pv-icon"
+              onClick={() => setFrameNonce((value) => value + 1)}
+              aria-label="Reload preview"
+              title="Reload"
+            >
+              <Icon name="refresh" size={18} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn bordered pv-icon"
+              onClick={() => window.open(previewTargetUrl, "_blank", "noopener,noreferrer")}
+              aria-label="Open in browser"
+              title="Open in browser"
+            >
+              <Icon name="external" size={18} />
+            </button>
+          </header>
+          <div className="pv-status">
+            <span className={`pv-status-dot${busy ? " busy" : ""}`} aria-hidden="true" />
+            <span className="pv-status-text">
+              {busy
+                ? "Agent is working — preview refreshes when the turn ends"
+                : embeddability.embed
+                  ? "Live preview · refreshes when a turn ends"
+                  : "Live page — open in a browser tab"}
+            </span>
+            {previewTitle && <span className="pv-title">{previewTitle}</span>}
+          </div>
+          {embeddability.embed ? (
+            <iframe
+              key={`${previewTargetUrl}-${frameNonce}`}
+              src={withPreviewNonce(previewTargetUrl, frameNonce)}
+              title="Live preview"
+              className="pv-frame"
+              allow="clipboard-read; clipboard-write"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="pv-fallback">
+              <span className="pv-fallback-icon">
+                <Icon name="globe" size={34} />
+              </span>
+              <h3 className="pv-fallback-title">Your live page is ready to open</h3>
+              {embeddability.reason === "mixed-content" ? (
+                <p className="pv-fallback-text">
+                  Pocket is served over HTTPS while the dev server is on plain HTTP, so browsers block showing it inside the app.
+                  Open it in a browser tab instead — it stays live and reloads as your agent edits.
+                </p>
+              ) : (
+                <p className="pv-fallback-text">This URL can't be shown inside the app. Open it in a browser tab instead.</p>
+              )}
+              <div className="pv-fallback-url">{previewTargetUrl}</div>
+              <div className="pv-fallback-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => window.open(previewTargetUrl, "_blank", "noopener,noreferrer")}
+                >
+                  <Icon name="external" size={18} />
+                  Open in browser
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setFrameNonce((value) => value + 1)}>
+                  <Icon name="refresh" size={17} />
+                  Retry
+                </button>
+              </div>
+              <p className="pv-note">
+                If it doesn't load, make sure your phone is on the same Wi-Fi as your computer and the dev server listens on 0.0.0.0
+                (e.g. <code>npm run dev -- --host</code>). On mobile data the dev server needs its own tunnel.
+              </p>
+              {pluginPreview?.url && manualPreview && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setManualPreview("");
+                    saveManualPreview(id, "");
+                    const target = pluginPreview.url ?? "";
+                    const resolved = resolvePreviewTarget(target, {
+                      connectionUrl: api.base,
+                      lanAddresses: pocket?.lanAddresses,
+                    });
+                    setViewerDraft(resolved?.url ?? target);
+                    setFrameNonce((value) => value + 1);
+                  }}
+                >
+                  Reset to the agent's URL
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

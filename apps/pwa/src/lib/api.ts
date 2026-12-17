@@ -6,13 +6,21 @@ import type {
   ContextUsage,
   Deliverable,
   FsEntry,
+  ModelInfo,
   PermissionRequest,
   PocketInfo,
+  PreviewInfo,
   ProjectInfo,
   ServerInfo,
   SessionInfo,
 } from "./types";
 import { cleanRelative, isSafeRoot } from "./safety";
+
+/** Prompt OpenCode's /btw uses for one-shot side answers (same as the TUI). */
+export const BTW_PREFIX =
+  "The user is asking a quick side question about the conversation so far. " +
+  "Answer directly and concisely in markdown from what you already know. " +
+  "Do not call any tools and do not take any actions.";
 
 export interface Connection {
   url: string;
@@ -240,6 +248,49 @@ export class Api {
       if (error instanceof ApiError && error.status === 401) throw error;
       return null;
     }
+  }
+
+  /** One-shot side answer from the session's context — `/btw`. Not added to the conversation. */
+  async aside(sessionID: string, question: string): Promise<string> {
+    const data = await this.request<{ data?: { text?: string } }>(
+      `/api/session/${encodeURIComponent(sessionID)}/generate`,
+      { method: "POST", body: { prompt: `${BTW_PREFIX} ${question}` } },
+    );
+    return data?.data?.text ?? "";
+  }
+
+  /** Compact the session's context now — `/compact`. */
+  async compactSession(sessionID: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/compact`, { method: "POST", body: {} });
+  }
+
+  /** Rename a session — `/rename`. */
+  async renameSession(sessionID: string, title: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}`, { method: "PATCH", body: { title } });
+  }
+
+  /** Chat models available for a project directory — `/model`. */
+  async models(directory: string): Promise<ModelInfo[]> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const data = await this.request<{ data?: ModelInfo[] }>("/api/model", {
+      params: { "location[directory]": directory },
+    });
+    const list = Array.isArray(data?.data) ? data.data : [];
+    return list.filter((item) => typeof item?.id === "string" && item.providerID && (!item.type || item.type === "chat"));
+  }
+
+  /** Live preview URL registered by the pocket_preview tool / RPC for a session. */
+  async preview(sessionID: string): Promise<PreviewInfo> {
+    const result = await this.rpc<PreviewInfo>("preview", { sessionID });
+    return result && result.url ? result : {};
+  }
+
+  async setPreview(sessionID: string, url: string, title?: string): Promise<PreviewInfo> {
+    return this.rpc<PreviewInfo>("setPreview", { sessionID, url, title });
+  }
+
+  async clearPreview(sessionID: string): Promise<void> {
+    await this.rpc("clearPreview", { sessionID });
   }
 
   async interrupt(sessionID: string): Promise<void> {
