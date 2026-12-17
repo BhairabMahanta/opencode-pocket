@@ -50,7 +50,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 
 ## What you get
 
-- 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, and **Stop**.
+- 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, slash commands (`/review`, `/goal`, custom), Build/Plan mode switching, and a live context-window meter.
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
 - 📥 **Offline copies on your phone** — saved files preview, share and download even when your computer is off.
@@ -60,6 +60,13 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 - 🔒 **Local-first** — files go phone ↔ your computer only. The hosted app is a static shell with no backend, no database and no credentials.
 
 ## Good to know
+
+### Chat
+
+- **Slash commands** — type `/` in the message box to autocomplete from your project's commands (`/init`, `/review`, `/goal`, `/automation`, plus custom ones), or tap the `/` button to browse them. Add arguments after the command and tap send (e.g. `/review main`).
+- **Modes** — tap the mode chip (top-left, e.g. **Build**) to switch the agent for this chat between **Build**, **Plan** and any other primary agents in your config. The switch applies to the session itself, so the desktop and OpenCode app see it too.
+- **Context window** — the pill on the right shows how full the context is (e.g. `Context 23% · 232k / 1M`); tap it for measured tokens, auto-compact threshold, reserve, last output/reasoning and cache stats.
+- **Typing** — **Enter adds a new line** and the box grows as you type; tap the send button (or **Ctrl/Cmd+Enter** on a hardware keyboard) to send.
 
 ### Where files come from
 

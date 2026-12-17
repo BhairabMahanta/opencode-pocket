@@ -1,4 +1,4 @@
-// opencode-pocket v0.2.3
+// opencode-pocket v0.2.4
 
 // src/rpc.ts
 import { Rpc } from "@opencode/plugin/rpc";

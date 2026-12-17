@@ -9,7 +9,15 @@ import { Sheet } from "../components/Sheet";
 import { baseName, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
 import { goBack, navigate } from "../lib/router";
 import { isSafeRoot, safeProjectDirs } from "../lib/safety";
-import type { ChatMessage, ChatPart, PermissionRequest, SessionInfo } from "../lib/types";
+import type {
+  AgentInfo,
+  ChatMessage,
+  ChatPart,
+  CommandInfo,
+  ContextUsage,
+  PermissionRequest,
+  SessionInfo,
+} from "../lib/types";
 
 function projectLabel(directory?: string): string {
   if (!directory) return "";
@@ -22,6 +30,28 @@ function isBusySession(session: SessionInfo | null | undefined): boolean {
   if (time.busy === undefined) return false;
   return time.idle === undefined || time.busy > time.idle;
 }
+
+function formatTokens(value: number | undefined | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "0";
+  if (value >= 1_000_000) {
+    const m = value / 1_000_000;
+    return `${Math.abs(m - Math.round(m)) < 0.005 ? Math.round(m) : m.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}M`;
+  }
+  if (value >= 1000) {
+    const k = value / 1000;
+    return `${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  return String(Math.round(value));
+}
+
+function agentDisplayName(agent: AgentInfo | undefined, id: string | undefined): string {
+  if (agent?.name?.trim()) return agent.name.trim();
+  if (!id) return "Mode";
+  return id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+/** `/name args` on one line — the shape OpenCode slash commands use. */
+const SLASH_COMMAND_RE = /^\/([a-zA-Z0-9_:.-]+)(?:\s+([\s\S]*))?$/;
 
 const CHAT_EVENTS = [
   "session.text.started",
@@ -40,6 +70,12 @@ const CHAT_EVENTS = [
   "permission.asked",
   "permission.replied",
   "session.renamed",
+  "session.agent.selected",
+  "session.model.selected",
+  "session.usage.updated",
+  "session.compaction.started",
+  "session.compaction.ended",
+  "session.compaction.failed",
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -364,10 +400,20 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [stopping, setStopping] = useState(false);
   const [live, setLive] = useState<Record<string, string>>({});
   const [liveNonce, setLiveNonce] = useState(0);
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [commands, setCommands] = useState<CommandInfo[]>([]);
+  const [usage, setUsage] = useState<ContextUsage | null>(null);
+  const [modeOpen, setModeOpen] = useState(false);
+  const [commandsOpen, setCommandsOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [switchingAgent, setSwitchingAgent] = useState<string | null>(null);
 
   const liveRef = useRef<Record<string, string>>({});
   const liveFlushTimer = useRef<number | undefined>(undefined);
   const timelineTimer = useRef<number | undefined>(undefined);
+  const usageTimer = useRef<number | undefined>(undefined);
+  const commandsRef = useRef<CommandInfo[]>([]);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const mountedRef = useRef(true);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -377,6 +423,10 @@ export function ChatSessionPage({ id }: { id: string }) {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    commandsRef.current = commands;
+  }, [commands]);
 
   const refreshSessionInfo = useCallback(async () => {
     if (offline) return;
@@ -420,6 +470,25 @@ export function ChatSessionPage({ id }: { id: string }) {
     [refreshTimeline],
   );
 
+  const refreshUsage = useCallback(async () => {
+    if (offline) return;
+    try {
+      const next = await api.contextUsage(id);
+      if (mountedRef.current) setUsage(next);
+    } catch {
+      // keep the last known usage if the server hiccups
+    }
+  }, [api, id, offline]);
+
+  const scheduleUsageRefresh = useCallback(
+    (delay = 500) => {
+      if (offline) return;
+      if (usageTimer.current) window.clearTimeout(usageTimer.current);
+      usageTimer.current = window.setTimeout(() => void refreshUsage(), delay);
+    },
+    [offline, refreshUsage],
+  );
+
   const refreshPermissions = useCallback(async () => {
     if (offline) return;
     try {
@@ -461,6 +530,12 @@ export function ChatSessionPage({ id }: { id: string }) {
         setMessages([...page.data].reverse());
         setPermissions(pending);
         setBusy(isBusySession(info));
+        void api
+          .contextUsage(id)
+          .then((next) => {
+            if (mountedRef.current && next) setUsage(next);
+          })
+          .catch(() => {});
       } catch (err: any) {
         if (mountedRef.current) setError(err?.status === 404 ? "This chat no longer exists." : err?.message ?? "Could not load this chat");
       } finally {
@@ -472,25 +547,21 @@ export function ChatSessionPage({ id }: { id: string }) {
     };
   }, [api, id, offline]);
 
-  // First message handed over from "New chat".
+  // Commands and modes (agents) available for this chat's project folder.
+  const sessionDir = session?.location?.directory ?? "";
   useEffect(() => {
-    if (offline || blocked || loading || firstPromptSentRef.current) return;
-    const key = `pocket:draft:${id}`;
-    const pending = sessionStorage.getItem(key);
-    if (!pending) return;
-    firstPromptSentRef.current = true;
-    sessionStorage.removeItem(key);
+    if (offline || blocked || !sessionDir || !isSafeRoot(sessionDir)) return;
+    let alive = true;
     void (async () => {
-      try {
-        setBusy(true);
-        await api.prompt(id, pending);
-        scheduleTimelineRefresh(200);
-      } catch (err: any) {
-        toast(err?.message ?? "Could not send message");
-        setDraft(pending);
-      }
+      const [cmds, ags] = await Promise.allSettled([api.commands(sessionDir), api.agents(sessionDir)]);
+      if (!alive) return;
+      if (cmds.status === "fulfilled") setCommands(cmds.value);
+      if (ags.status === "fulfilled") setAgents(ags.value);
     })();
-  }, [api, id, loading, offline, blocked, scheduleTimelineRefresh, toast]);
+    return () => {
+      alive = false;
+    };
+  }, [api, offline, blocked, sessionDir]);
 
   // Live event stream for this chat.
   useEffect(() => {
@@ -554,8 +625,32 @@ export function ChatSessionPage({ id }: { id: string }) {
                 liveRef.current = {};
                 setLive({});
                 scheduleTimelineRefresh(180);
+                scheduleUsageRefresh(350);
                 void refreshSessionInfo();
                 if (type === "session.execution.failed") toast("Turn failed — open the chat to see details");
+                break;
+              case "session.usage.updated":
+                scheduleUsageRefresh(600);
+                break;
+              case "session.compaction.started":
+                addBusy(true);
+                scheduleUsageRefresh(400);
+                break;
+              case "session.compaction.ended":
+              case "session.compaction.failed":
+                scheduleUsageRefresh(250);
+                scheduleTimelineRefresh(220);
+                break;
+              case "session.agent.selected":
+                if (typeof data.agent === "string" && data.agent) {
+                  setSession((prev) => (prev ? { ...prev, agent: String(data.agent) } : prev));
+                }
+                scheduleTimelineRefresh(160);
+                void refreshSessionInfo();
+                break;
+              case "session.model.selected":
+                scheduleTimelineRefresh(160);
+                void refreshSessionInfo();
                 break;
               case "session.inbox.delivered":
               case "session.inbox.enqueued":
@@ -595,9 +690,10 @@ export function ChatSessionPage({ id }: { id: string }) {
       controller.abort();
       if (retry) window.clearTimeout(retry);
       if (timelineTimer.current) window.clearTimeout(timelineTimer.current);
+      if (usageTimer.current) window.clearTimeout(usageTimer.current);
       if (liveFlushTimer.current) window.clearTimeout(liveFlushTimer.current);
     };
-  }, [api, id, offline, blocked, refreshSessionInfo, scheduleTimelineRefresh, toast]);
+  }, [api, id, offline, blocked, refreshSessionInfo, scheduleTimelineRefresh, scheduleUsageRefresh, toast]);
 
   // Keep the newest content in view when the user is already near the bottom.
   const liveText = Object.values(live).join("");
@@ -613,23 +709,56 @@ export function ChatSessionPage({ id }: { id: string }) {
     stickRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 120;
   }
 
+  /** Send a prompt — or run a slash command when the text starts with a known `/command`. */
+  const deliverText = useCallback(
+    async (raw: string): Promise<boolean> => {
+      const text = raw.trim();
+      if (!text || offline) return false;
+      const match = SLASH_COMMAND_RE.exec(text);
+      const known = commandsRef.current;
+      const cmdName = match?.[1];
+      const cmdArgs = (match?.[2] ?? "").trim();
+      const asCommand = !!cmdName && known.some((item) => item.name === cmdName);
+      try {
+        if (asCommand) await api.runCommand(id, cmdName!, cmdArgs);
+        else await api.prompt(id, text);
+        setBusy(true);
+        scheduleTimelineRefresh(180);
+        scheduleUsageRefresh(900);
+        return true;
+      } catch (err: any) {
+        toast(err?.message ?? "Could not send message");
+        return false;
+      }
+    },
+    [api, id, offline, scheduleTimelineRefresh, scheduleUsageRefresh, toast],
+  );
+
   const sendPrompt = useCallback(async () => {
     const text = draft.trim();
     if (!text || sending || offline) return;
     setSending(true);
     setDraft("");
     stickRef.current = true;
-    try {
-      setBusy(true);
-      await api.prompt(id, text);
-      scheduleTimelineRefresh(180);
-    } catch (err: any) {
-      setDraft(text);
-      toast(err?.message ?? "Could not send message");
-    } finally {
-      setSending(false);
-    }
-  }, [api, draft, id, offline, scheduleTimelineRefresh, sending, toast]);
+    const ok = await deliverText(text);
+    if (!ok) setDraft(text);
+    setSending(false);
+  }, [deliverText, draft, offline, sending]);
+
+  // First message handed over from "New chat".
+  useEffect(() => {
+    if (offline || blocked || loading || firstPromptSentRef.current) return;
+    const key = `pocket:draft:${id}`;
+    const pending = sessionStorage.getItem(key);
+    if (!pending) return;
+    firstPromptSentRef.current = true;
+    sessionStorage.removeItem(key);
+    stickRef.current = true;
+    void (async () => {
+      const ok = await deliverText(pending);
+      if (!ok) setDraft(pending);
+    })();
+  }, [blocked, deliverText, id, loading, offline]);
 
   async function stopTurn() {
     if (stopping) return;
@@ -659,11 +788,75 @@ export function ChatSessionPage({ id }: { id: string }) {
   }
 
   function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    // Enter inserts a newline (mobile + desktop). Send with the button, or Ctrl/Cmd+Enter.
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void sendPrompt();
     }
   }
+
+  function focusComposer() {
+    window.setTimeout(() => {
+      const el = composerRef.current;
+      if (!el) return;
+      el.focus();
+      try {
+        const end = el.value.length;
+        el.setSelectionRange(end, end);
+      } catch {
+        // some mobile keyboards don't allow selection changes
+      }
+    }, 30);
+  }
+
+  function applyCommand(name: string) {
+    setDraft(`/${name} `);
+    setCommandsOpen(false);
+    focusComposer();
+  }
+
+  const primaryAgents = useMemo(() => agents.filter((agent) => agent.mode === "primary" && !agent.hidden), [agents]);
+  const currentAgentId = session?.agent ?? "";
+  const currentAgent = agents.find((agent) => agent.id === currentAgentId);
+  const agentLabel = agentDisplayName(currentAgent, currentAgentId || undefined);
+
+  async function chooseAgent(agentId: string) {
+    if (switchingAgent) return;
+    if (agentId === currentAgentId) {
+      setModeOpen(false);
+      return;
+    }
+    setSwitchingAgent(agentId);
+    try {
+      await api.switchAgent(id, agentId);
+      setSession((prev) => (prev ? { ...prev, agent: agentId } : prev));
+      setModeOpen(false);
+      toast(`Mode: ${agentDisplayName(agents.find((agent) => agent.id === agentId), agentId)}`);
+      scheduleTimelineRefresh(200);
+    } catch (err: any) {
+      toast(err?.message ?? "Could not switch mode");
+    } finally {
+      setSwitchingAgent(null);
+    }
+  }
+
+  // Slash-command autocomplete while the draft is just "/something".
+  const slashQuery = useMemo(() => {
+    const match = /^\/([a-zA-Z0-9_:.-]*)$/.exec(draft);
+    return match ? match[1]!.toLowerCase() : null;
+  }, [draft]);
+  const commandSuggestions = useMemo(() => {
+    if (slashQuery === null) return [];
+    return commands.filter((item) => item.name.toLowerCase().includes(slashQuery)).slice(0, 8);
+  }, [commands, slashQuery]);
+  const showCommandMenu = !offline && !error && slashQuery !== null && commandSuggestions.length > 0 && !commandsOpen;
+
+  // Context-window figures.
+  const usageWindow = usage?.window;
+  const contextLimit = usageWindow?.limit ?? 0;
+  const contextUsed = usageWindow?.measured ?? usage?.estimatedTotal ?? 0;
+  const contextPct = contextLimit > 0 ? Math.max(0, Math.min(100, Math.round((contextUsed / contextLimit) * 100))) : 0;
+  const contextTone = contextPct >= 85 ? "hot" : contextPct >= 65 ? "warm" : "";
 
   const liveEntries = Object.entries(live).filter(([messageID]) => !messages.some((message) => message.id === messageID));
   const title = session?.title?.trim() || "Chat";
@@ -697,6 +890,39 @@ export function ChatSessionPage({ id }: { id: string }) {
           </button>
         )}
       </header>
+
+      {!offline && !loading && !error && (
+        <div className="chat-tools">
+          <button
+            type="button"
+            className="chat-tool-chip mode-chip"
+            onClick={() => setModeOpen(true)}
+            aria-label={`Mode: ${agentLabel}`}
+            title="Switch agent mode"
+          >
+            <Icon name="sliders" size={14} />
+            <span className="chip-text">{agentLabel}</span>
+            <Icon name="chevronDown" size={13} />
+          </button>
+          {contextLimit > 0 && (
+            <button
+              type="button"
+              className="chat-tool-chip context-chip"
+              onClick={() => setContextOpen(true)}
+              aria-label={`Context window ${contextPct}% used, ${formatTokens(contextUsed)} of ${formatTokens(contextLimit)} tokens`}
+              title="Context window"
+            >
+              <span className="context-bar" aria-hidden="true">
+                <span className={`context-fill ${contextTone}`} style={{ width: `${Math.max(contextPct, 2)}%` }} />
+              </span>
+              <span className="context-label">Context {contextPct}%</span>
+              <span className="context-detail">
+                {formatTokens(contextUsed)} / {formatTokens(contextLimit)}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
 
       {offline ? (
         <div className="chat-offline">
@@ -820,34 +1046,191 @@ export function ChatSessionPage({ id }: { id: string }) {
           </div>
 
           {!error && (
-          <footer className="chat-composer">
-            <textarea
-              className="composer-input"
-              rows={1}
-              placeholder={busy ? "Add a follow-up while it works…" : "Message your agent…"}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={onComposerKeyDown}
-              aria-label="Message"
-            />
-            {busy && (
-              <button type="button" className="btn btn-secondary btn-icon composer-btn" onClick={() => void stopTurn()} disabled={stopping} aria-label="Stop">
-                {stopping ? <span className="spinner" /> : <Icon name="square" size={16} />}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary btn-icon composer-btn"
-              onClick={() => void sendPrompt()}
-              disabled={!draft.trim() || sending}
-              aria-label="Send message"
-            >
-              {sending ? <span className="spinner spinner-light" /> : <Icon name="arrowUp" size={20} />}
-            </button>
-          </footer>
+            <>
+              {showCommandMenu && (
+                <div className="command-menu" role="listbox" aria-label="Commands">
+                  {commandSuggestions.map((item) => (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      key={item.name}
+                      className="command-menu-item"
+                      onClick={() => applyCommand(item.name)}
+                    >
+                      <span className="command-menu-name">/{item.name}</span>
+                      {item.description && <span className="command-menu-desc">{item.description}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <footer className="chat-composer">
+                <button
+                  type="button"
+                  className="composer-slash"
+                  onClick={() => setCommandsOpen(true)}
+                  aria-label="Commands"
+                  title="Slash commands"
+                >
+                  /
+                </button>
+                <textarea
+                  ref={composerRef}
+                  className="composer-input"
+                  rows={1}
+                  enterKeyHint="enter"
+                  placeholder={busy ? "Add a follow-up while it works…" : "Message or /command…"}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={onComposerKeyDown}
+                  aria-label="Message"
+                  title="Enter adds a new line · Ctrl/Cmd+Enter sends"
+                />
+                {busy && (
+                  <button type="button" className="btn btn-secondary btn-icon composer-btn" onClick={() => void stopTurn()} disabled={stopping} aria-label="Stop">
+                    {stopping ? <span className="spinner" /> : <Icon name="square" size={16} />}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary btn-icon composer-btn"
+                  onClick={() => void sendPrompt()}
+                  disabled={!draft.trim() || sending}
+                  aria-label="Send message"
+                >
+                  {sending ? <span className="spinner spinner-light" /> : <Icon name="arrowUp" size={20} />}
+                </button>
+              </footer>
+            </>
           )}
         </>
       )}
+
+      <Sheet open={modeOpen} title="Mode" onClose={() => setModeOpen(false)}>
+        {primaryAgents.length === 0 ? (
+          <div className="command-empty">No modes available for this project.</div>
+        ) : (
+          <div className="mode-list" role="listbox" aria-label="Agent mode">
+            {primaryAgents.map((agent) => {
+              const active = agent.id === currentAgentId;
+              const label = agentDisplayName(agent, agent.id);
+              return (
+                <button
+                  type="button"
+                  key={agent.id}
+                  role="option"
+                  aria-selected={active}
+                  className={`mode-option${active ? " active" : ""}`}
+                  disabled={!!switchingAgent}
+                  onClick={() => void chooseAgent(agent.id)}
+                >
+                  <span className="mode-option-top">
+                    <span className="mode-option-name">{label}</span>
+                    {label.toLowerCase() !== agent.id.toLowerCase() && <span className="mode-option-id">{agent.id}</span>}
+                    {switchingAgent === agent.id ? <span className="spinner" /> : active ? <Icon name="check" size={16} /> : null}
+                  </span>
+                  {agent.description && <span className="mode-option-desc">{agent.description}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <p className="sheet-hint">
+          Changes the agent mode for this chat. Build edits files and runs tools; Plan only reads and proposes.
+        </p>
+      </Sheet>
+
+      <Sheet open={commandsOpen} title="Commands" onClose={() => setCommandsOpen(false)}>
+        {commands.length === 0 ? (
+          <div className="command-empty">No slash commands found for this project.</div>
+        ) : (
+          <div className="command-list" role="listbox" aria-label="Slash commands">
+            {commands.map((item) => (
+              <button type="button" key={item.name} className="command-sheet-item" onClick={() => applyCommand(item.name)}>
+                <span className="command-sheet-name">/{item.name}</span>
+                {item.description && <span className="command-sheet-desc">{item.description}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="sheet-hint">
+          Type / in the message box to pick a command, add arguments after it (e.g. /review fix the header), then tap send.
+          Project-defined commands appear here too.
+        </p>
+      </Sheet>
+
+      <Sheet open={contextOpen} title="Context window" onClose={() => setContextOpen(false)}>
+        {contextLimit > 0 ? (
+          <div className="ctx-sheet">
+            <div className="ctx-summary">
+              <div className="ctx-summary-top">
+                <span className="ctx-big">{contextPct}%</span>
+                <span className="ctx-count">
+                  {formatTokens(contextUsed)} / {formatTokens(contextLimit)} tokens
+                </span>
+              </div>
+              <div className="ctx-meter" aria-hidden="true">
+                <span className={`context-fill ${contextTone}`} style={{ width: `${Math.max(contextPct, 1)}%` }} />
+              </div>
+            </div>
+            <div className="ctx-grid">
+              <div>
+                <span>Measured</span>
+                <span>{formatTokens(usageWindow?.measured)}</span>
+              </div>
+              {usage?.estimatedTotal !== undefined && (
+                <div>
+                  <span>Estimated total</span>
+                  <span>{formatTokens(usage.estimatedTotal)}</span>
+                </div>
+              )}
+              {usageWindow?.compactionTrigger !== undefined && (
+                <div>
+                  <span>Auto-compact at</span>
+                  <span>{formatTokens(usageWindow.compactionTrigger)}</span>
+                </div>
+              )}
+              {usageWindow?.reserve !== undefined && (
+                <div>
+                  <span>Reserve</span>
+                  <span>{formatTokens(usageWindow.reserve)}</span>
+                </div>
+              )}
+              {usageWindow?.lastOutput !== undefined && (
+                <div>
+                  <span>Last output</span>
+                  <span>{formatTokens(usageWindow.lastOutput)}</span>
+                </div>
+              )}
+              {usageWindow?.lastReasoning !== undefined && (
+                <div>
+                  <span>Last reasoning</span>
+                  <span>{formatTokens(usageWindow.lastReasoning)}</span>
+                </div>
+              )}
+              {usage?.cache?.last && (
+                <div>
+                  <span>Cache read / write</span>
+                  <span>
+                    {formatTokens(usage.cache.last.cacheRead)} / {formatTokens(usage.cache.last.cacheWrite)}
+                  </span>
+                </div>
+              )}
+              {typeof usage?.compactionCount === "number" && (
+                <div>
+                  <span>Compactions</span>
+                  <span>{usage.compactionCount}</span>
+                </div>
+              )}
+            </div>
+            <p className="sheet-hint">
+              Live estimate reported by the OpenCode server for this chat. OpenCode compacts automatically near the limit.
+            </p>
+          </div>
+        ) : (
+          <div className="command-empty">Context usage isn’t available for this chat yet.</div>
+        )}
+      </Sheet>
     </div>
   );
 }
@@ -992,9 +1375,10 @@ function renderTimelineMessage(message: ChatMessage) {
     );
   }
   if (message.type === "agent-switched") {
+    const agent = typeof (message as any).agent === "string" ? String((message as any).agent) : "";
     return (
       <div className="chat-notice" key={message.id}>
-        Switched agent
+        {agent ? `Switched to ${agent}` : "Switched mode"}
       </div>
     );
   }

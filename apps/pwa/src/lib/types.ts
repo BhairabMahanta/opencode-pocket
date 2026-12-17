@@ -72,6 +72,44 @@ export interface SessionInfo {
   model?: { providerID?: string; id?: string; variant?: string };
   agent?: string;
   outcome?: string;
+  cost?: number;
+  tokens?: unknown;
+}
+
+export interface CommandInfo {
+  name: string;
+  description?: string;
+}
+
+export interface AgentInfo {
+  id: string;
+  name?: string;
+  description?: string;
+  mode?: "primary" | "subagent" | "all" | string;
+  hidden?: boolean;
+  color?: string;
+}
+
+export interface ContextUsage {
+  sessionID?: string;
+  throughSeq?: number;
+  compacted?: boolean;
+  compactionCount?: number;
+  estimatedTotal?: number;
+  window?: {
+    measured?: number;
+    limit?: number;
+    compactionTrigger?: number;
+    reserve?: number;
+    lastOutput?: number;
+    lastReasoning?: number;
+    model?: { id?: string; providerID?: string; variant?: string };
+  };
+  cache?: {
+    last?: { input?: number; cacheRead?: number; cacheWrite?: number };
+    session?: { input?: number; cacheRead?: number; cacheWrite?: number };
+    misses?: number;
+  };
 }
 
 export interface FsEntry {

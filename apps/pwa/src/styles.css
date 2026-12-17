@@ -2914,3 +2914,311 @@ h3 {
     animation: none;
   }
 }
+
+/* ================================================================ chat tools */
+.chat-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.chat-tools::-webkit-scrollbar {
+  display: none;
+}
+.chat-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  color: var(--paper-dim);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.chat-tool-chip:active {
+  background: var(--sheet-2);
+}
+.mode-chip .chip-text {
+  color: var(--paper);
+}
+.mode-chip svg:first-child {
+  color: var(--signal);
+}
+.mode-chip svg:last-child {
+  color: var(--muted);
+}
+.context-chip {
+  margin-left: auto;
+  gap: 7px;
+  padding: 0 11px 0 9px;
+}
+.context-bar {
+  width: 42px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.context-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--signal);
+  transition: width 0.3s ease;
+}
+.context-fill.warm {
+  background: #ff8f3a;
+}
+.context-fill.hot {
+  background: var(--danger);
+}
+.context-label {
+  color: var(--paper);
+  font-weight: 750;
+}
+.context-detail {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* composer slash button + command menu */
+.composer-slash {
+  width: 40px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  border: 1.5px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.composer-slash:active {
+  color: var(--signal);
+  border-color: var(--signal);
+}
+.command-menu {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 82px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 532px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--bg-elev);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: sheet-up 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.command-menu-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+.command-menu-item:active {
+  background: var(--sheet-2);
+}
+.command-menu-name {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--signal);
+  flex-shrink: 0;
+}
+.command-menu-desc {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* sheets: commands, modes, context */
+.command-list,
+.mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.command-sheet-item,
+.mode-option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+.command-sheet-item:active,
+.mode-option:active {
+  background: var(--sheet-2);
+}
+.mode-option.active {
+  border-color: color-mix(in srgb, var(--signal) 55%, transparent);
+  background: var(--signal-soft);
+}
+.command-sheet-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--signal);
+}
+.command-sheet-desc,
+.mode-option-desc {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.mode-option-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.mode-option-name {
+  font-weight: 750;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+.mode-option-id {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--muted);
+  background: var(--sheet-2);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.mode-option-top svg,
+.mode-option-top .spinner {
+  margin-left: auto;
+  color: var(--signal);
+  width: 16px;
+  height: 16px;
+}
+.sheet-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 6px 2px;
+  margin: 8px 0 0;
+  border-top: 1px dashed var(--line-strong);
+}
+.command-empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 12px 8px;
+}
+
+/* context sheet */
+.ctx-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
+.ctx-sheet .sheet-hint {
+  padding: 10px 2px 2px;
+  margin-top: 0;
+}
+.ctx-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ctx-summary-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ctx-big {
+  font-weight: 850;
+  font-stretch: 118%;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+  color: var(--paper);
+  line-height: 1;
+}
+.ctx-count {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ctx-meter {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.ctx-meter .context-fill {
+  height: 100%;
+}
+.ctx-grid {
+  display: flex;
+  flex-direction: column;
+}
+.ctx-grid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12.5px;
+}
+.ctx-grid > div span:first-child {
+  color: var(--muted);
+}
+.ctx-grid > div span:last-child {
+  font-family: var(--mono);
+  font-weight: 650;
+  color: var(--paper-dim);
+}

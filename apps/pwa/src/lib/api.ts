@@ -1,6 +1,9 @@
 import type {
+  AgentInfo,
   ChangeRecord,
   ChatMessage,
+  CommandInfo,
+  ContextUsage,
   Deliverable,
   FsEntry,
   PermissionRequest,
@@ -182,6 +185,61 @@ export class Api {
       method: "POST",
       body: { text, delivery: delivery ?? undefined },
     });
+  }
+
+  /** Slash commands available in a project directory (built-ins + project-defined). */
+  async commands(directory: string): Promise<CommandInfo[]> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const data = await this.request<{ data?: CommandInfo[] }>("/api/command", {
+      params: { "location[directory]": directory },
+    });
+    return Array.isArray(data?.data) ? data.data.filter((item) => typeof item?.name === "string") : [];
+  }
+
+  /** Agents (modes) available for a project directory. */
+  async agents(directory: string): Promise<AgentInfo[]> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const data = await this.request<{ data?: AgentInfo[] }>("/api/agent", {
+      params: { "location[directory]": directory },
+    });
+    return Array.isArray(data?.data) ? data.data.filter((item) => typeof item?.id === "string") : [];
+  }
+
+  /** Run a slash command in a session. `text` carries the command's arguments. */
+  async runCommand(sessionID: string, name: string, text: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/command`, {
+      method: "POST",
+      body: { name, text },
+    });
+  }
+
+  /** Switch the agent (mode) used by a session, e.g. build ↔ plan. */
+  async switchAgent(sessionID: string, agent: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/agent`, {
+      method: "POST",
+      body: { agent },
+    });
+  }
+
+  /** Switch the model used by a session. */
+  async switchModel(sessionID: string, model: { id: string; providerID: string; variant?: string }): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/model`, {
+      method: "POST",
+      body: { model },
+    });
+  }
+
+  /** Context-window usage for a session. Returns null when the server doesn't expose it. */
+  async contextUsage(sessionID: string): Promise<ContextUsage | null> {
+    try {
+      const data = await this.request<{ data?: ContextUsage }>(
+        `/api/experimental/session/${encodeURIComponent(sessionID)}/context/usage`,
+      );
+      return data?.data ?? null;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) throw error;
+      return null;
+    }
   }
 
   async interrupt(sessionID: string): Promise<void> {
