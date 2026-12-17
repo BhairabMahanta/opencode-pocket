@@ -4,9 +4,13 @@
 
 [OpenCode](https://opencode.ai) is great at running work on your laptop. But when you prompt it from your phone, you only see the conversation — not the PDF, document, spreadsheet, image or report it just made. OpenCode Pocket fixes that last mile.
 
+**Install in one command** — `opencode plugin add opencode-pocket`, then open **[bhairabmahanta.github.io/opencode-pocket](https://bhairabmahanta.github.io/opencode-pocket/)** on your phone and connect it to your OpenCode server. No clone, no build, no server to host.
+
 <p>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-4f8ef7.svg" /></a>
-  <a href="https://www.npmjs.com/package/opencode-pocket"><img alt="npm" src="https://img.shields.io/badge/npm-opencode--plugin-6d5efc.svg" /></a>
+  <a href="https://www.npmjs.com/package/opencode-pocket"><img alt="npm version" src="https://img.shields.io/npm/v/opencode-pocket?color=6d5efc" /></a>
+  <a href="https://github.com/BhairabMahanta/opencode-pocket/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/BhairabMahanta/opencode-pocket?color=ffb72b" /></a>
+  <a href="https://bhairabmahanta.github.io/opencode-pocket/"><img alt="Live app" src="https://img.shields.io/badge/live%20app-GitHub%20Pages-2b4bff" /></a>
   <img alt="OpenCode v2" src="https://img.shields.io/badge/OpenCode-2.x-0b0f14.svg" />
 </p>
 
