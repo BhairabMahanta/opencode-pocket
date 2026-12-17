@@ -135,10 +135,10 @@ opencode service restart
 Easiest — print a pairing QR on your computer and scan it with your phone camera:
 
 ```sh
-npm run pair -- --pwa https://bhairabmahanta.github.io/opencode-pocket/
+npx opencode-pocket pair
 ```
 
-The QR link fills in the server URL and password in the Pocket app (`#/connect`). It finds the server's public URL (e.g. your `opentunnel.xyz` address from `opencode pair --remote`) and the password from `~/.config/opencode/service.json` automatically.
+No repo clone needed: `opencode-pocket` ships the `pair` command, so `npx` runs it straight from the npm package. (From a checkout, `npm run pair` does the same.) The QR opens the Pocket app (`#/connect`) with the server URL and password already filled in — it finds the public URL (e.g. your `opentunnel.xyz` address from `opencode pair --remote`) and the password from `~/.config/opencode/service.json` automatically. Pass `--pwa <url>` for a self-hosted app, `--server <url>` to force a specific URL, or run `npx opencode-pocket pair --help`.
 
 Or connect manually in the app:
 
@@ -286,13 +286,13 @@ The hosted app is server-agnostic — other people can use it with their own com
    opencode service set cors https://bhairabmahanta.github.io
    opencode service restart
    ```
-3. On their phone they open the hosted PWA, enter **their** server URL + password, and connect. (If they cloned the repo, `npm run pair` prints a QR that fills those in.) Each person's password, library and push subscriptions stay on their own phone/server; nobody can see anyone else's files.
+3. On their computer they run `npx opencode-pocket pair` and scan the QR with their phone camera — or on their phone they open the hosted PWA and type **their** server URL + password. Each person's password, library and push subscriptions stay on their own phone/server; nobody can see anyone else's files.
 
 Prefer full independence? Fork this repo, let the included workflow deploy your own Pages copy, and set `pwaUrl` + CORS to your own origin.
 
 ### Keeping your server safe
 
-- **Treat pairing links and QRs like passwords.** The link `#/connect?url=…&password=…` printed by `npm run pair` contains your server password; don't post it in chats or screenshots.
+- **Treat pairing links and QRs like passwords.** The link `#/connect?url=…&password=…` printed by `npx opencode-pocket pair` (or `npm run pair`) contains your server password; don't post it in chats or screenshots.
 - **Leaked URL or password?** Rotate the password — this signs every paired app out and revokes tickets:
   ```sh
   opencode service set password "a-long-new-password"

@@ -17,9 +17,15 @@ Your files never leave your computer except through your own OpenCode server. Po
 
 ```sh
 opencode plugin add opencode-pocket
+opencode service set cors https://bhairabmahanta.github.io
+opencode service restart
 ```
 
-Then point it at your deployed Pocket app in `~/.config/opencode/opencode.jsonc`:
+The plugin defaults `pwaUrl` to the hosted Pocket app (`https://bhairabmahanta.github.io/opencode-pocket/`), so tap-to-open links work out of the box — no repo clone, no self-hosting. The `cors` line lets that hosted PWA talk to your OpenCode server (it's an origin allow-list, not auth — your server password still protects everything).
+
+Then pair your phone: run `npx opencode-pocket pair` on your computer and scan the QR code with your phone camera. It reads the server URL and password from `~/.config/opencode/service.json` and opens the hosted Pocket app with the connection form pre-filled. Point `--pwa` at your own deployment or pass `--server` to override the URL.
+
+To customize options in `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
@@ -34,7 +40,7 @@ Then point it at your deployed Pocket app in `~/.config/opencode/opencode.jsonc`
 }
 ```
 
-OpenCode reloads plugins automatically when the config changes.
+OpenCode reloads plugins automatically when the config changes; `opencode service restart` guarantees it.
 
 From source (development):
 
@@ -83,13 +89,24 @@ The plugin registers the `pocket` RPC group (`POST /api/rpc/pocket/<method>` wit
 
 The plugin also emits `rpc.pocket.updated` events on `/api/event` so the PWA refreshes live.
 
+## Pair your phone (QR)
+
+```sh
+npx opencode-pocket pair
+```
+
+Prints a QR code (and link) that opens the Pocket app with your server URL and password pre-filled. Uses the public URL reported by `/api/info`, falling back to `http://127.0.0.1:28894`; reads the password from `~/.config/opencode/service.json`. Options: `--pwa <url>`, `--server <url>`, `--remote`, `--local <url>`, `--password <pw>`, `--help`.
+
 ## Development
 
 ```sh
 npm install
 npm run build:plugin
 npm run typecheck -w opencode-pocket
+npm run pair
 ```
+
+`npm run build:plugin` also bundles the `pair` CLI into `dist/pair.js` (the package's `bin`).
 
 Run a throwaway server from the repository root (it picks up `opencode.json` in this repo):
 

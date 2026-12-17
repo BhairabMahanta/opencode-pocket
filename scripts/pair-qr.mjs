@@ -3,12 +3,17 @@
  * Print a QR code that connects the OpenCode Pocket app on your phone to the
  * OpenCode server running on this computer.
  *
- * Usage:
+ * Usage (installed plugin, no repo clone needed):
+ *   npx opencode-pocket pair
+ *   npx opencode-pocket pair --remote
+ *
+ * Or from a repo checkout:
  *   npm run pair -- --pwa https://<you>.github.io/opencode-pocket/
  *
  * Options:
- *   --pwa <url>       Public URL of the Pocket PWA (or POCKET_PWA_URL).
+ *   --pwa <url>       Public URL of the Pocket PWA (or POCKET_PWA_URL). Defaults to the hosted app.
  *   --server <url>    Server URL to put in the QR (defaults to the public URL reported by /api/info).
+ *   --remote          Shorthand for `opencode pair --remote`: prefer the public tunnel URL.
  *   --local <url>     Local OpenCode service URL (defaults to http://127.0.0.1:28894).
  *   --password <pw>   Overrides the password read from ~/.config/opencode/service.json.
  */
@@ -16,6 +21,24 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import qrcode from "qrcode-terminal";
+
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(`
+  opencode-pocket pair — connect the Pocket app on your phone
+
+  Usage:
+    npx opencode-pocket pair [options]
+
+  Options:
+    --pwa <url>       Public URL of the Pocket PWA (default: hosted app)
+    --server <url>    Server URL to put in the QR (default: public URL from /api/info, else local)
+    --remote          Prefer the public tunnel URL (same as "opencode pair --remote")
+    --local <url>     Local OpenCode service URL (default: http://127.0.0.1:28894)
+    --password <pw>   Overrides the password read from ~/.config/opencode/service.json
+    -h, --help        Show this help
+`);
+  process.exit(0);
+}
 
 function arg(name, fallback) {
   const index = process.argv.indexOf(`--${name}`);
@@ -30,6 +53,7 @@ const pwaRaw = arg("pwa", process.env.POCKET_PWA_URL || DEFAULT_PWA);
 const pwaUrl = pwaRaw.endsWith("/") ? pwaRaw : `${pwaRaw}/`;
 const local = arg("local", process.env.POCKET_LOCAL_URL || "http://127.0.0.1:28894");
 
+const preferRemote = process.argv.includes("--remote");
 let serverUrl = arg("server", process.env.POCKET_SERVER_URL || "");
 let password = arg("password", process.env.POCKET_PASSWORD || "");
 
@@ -53,6 +77,7 @@ if (!password) {
 
 if (!password) {
   console.error("Could not find the OpenCode server password. Pass --password or make sure ~/.config/opencode/service.json exists.");
+  console.error("Tip: run this on the computer where OpenCode is installed — `npx opencode-pocket pair`.");
   process.exit(1);
 }
 
@@ -64,7 +89,13 @@ if (!serverUrl) {
       const info = await response.json();
       const urls = Array.isArray(info.urls) ? info.urls : [];
       const publicUrl = urls.find((url) => /^https:\/\//i.test(url) && !/localhost|127\.0\.0\.1/i.test(url));
-      serverUrl = publicUrl || urls[0] || "";
+      if (preferRemote) {
+        // Same preference as `opencode pair --remote`: tunnel URL first, LAN second, local last.
+        const lanUrl = urls.find((url) => /^http:\/\/(?!127\.0\.0\.1|localhost)/i.test(url));
+        serverUrl = publicUrl || lanUrl || urls[0] || "";
+      } else {
+        serverUrl = publicUrl || urls[0] || "";
+      }
     }
   } catch {
     // fall through to the local default

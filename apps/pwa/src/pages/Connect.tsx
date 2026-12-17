@@ -181,10 +181,14 @@ export function ConnectPage({
               <code>%USERPROFILE%\.config\opencode\service.json</code>) and copy the <code>password</code> value.
             </p>
             <p>
-              <strong>Hosted Pocket</strong> — if this app isn't served from your computer, allow its origin on the server:{" "}
-              <code>opencode service set cors https://&lt;you&gt;.github.io</code>, then restart the service.
+              <strong>Hosted Pocket</strong> — if this app isn't served from your computer, allow its origin on the server. For the hosted app:{" "}
+              <code>opencode service set cors https://bhairabmahanta.github.io</code>, then{" "}
+              <code>opencode service restart</code>.
             </p>
-            <p>Scan the QR from <code>npm run pair</code> in the repo to fill this form automatically.</p>
+            <p>
+              <strong>Fastest way:</strong> on your computer run <code>npx opencode-pocket pair</code> — it prints a QR code; scan it with
+              your phone camera and this form fills in by itself.
+            </p>
           </div>
         )}
       </div>

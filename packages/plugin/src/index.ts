@@ -1,4 +1,4 @@
-﻿import { Plugin } from "@opencode/plugin";
+import { Plugin } from "@opencode/plugin";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { PocketRpc } from "./rpc.js";
@@ -16,7 +16,7 @@ import {
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.2.1";
+const VERSION = "0.2.2";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +
