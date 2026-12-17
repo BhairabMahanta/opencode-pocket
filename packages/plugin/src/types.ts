@@ -65,7 +65,7 @@ export interface PocketState {
 }
 
 export interface PocketOptions {
-  /** Public URL of the Pocket PWA (used for tap-to-open links). */
+  /** Public URL of the Pocket PWA used for tap-to-open links (defaults to the hosted app; "" disables links). */
   pwaUrl: string | null;
   /** Send Web Push notifications to subscribed Pocket PWAs. */
   webPush: boolean;
@@ -78,7 +78,7 @@ export interface PocketOptions {
 }
 
 export const DEFAULT_OPTIONS: PocketOptions = {
-  pwaUrl: null,
+  pwaUrl: "https://bhairabmahanta.github.io/opencode-pocket/",
   webPush: true,
   nativePush: true,
   notify: "changes",

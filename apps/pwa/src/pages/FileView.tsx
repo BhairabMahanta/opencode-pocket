@@ -176,16 +176,17 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
 
   return (
     <div className="detail-page">
+      <div className="airmail-rail" aria-hidden="true" />
       <header className="detail-bar">
-        <button type="button" className="icon-btn" onClick={() => goBack({ name: "home" })} aria-label="Back">
-          <Icon name="back" size={22} />
+        <button type="button" className="icon-btn bordered" onClick={() => goBack({ name: "home" })} aria-label="Back">
+          <Icon name="back" size={20} />
         </button>
         <div className="detail-title">
           <div className="detail-name">{name}</div>
           <div className="detail-sub">{resolvedDir ? `${projectName(resolvedDir)}${parent ? ` / ${parent}` : ""}` : "…"}</div>
         </div>
-        <button type="button" className="icon-btn" onClick={() => setSheetOpen(true)} aria-label="More actions">
-          <Icon name="more" size={22} />
+        <button type="button" className="icon-btn bordered" onClick={() => setSheetOpen(true)} aria-label="More actions">
+          <Icon name="more" size={20} />
         </button>
       </header>
 

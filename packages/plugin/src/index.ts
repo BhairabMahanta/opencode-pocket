@@ -64,6 +64,60 @@ function samePath(a: string, b: string): boolean {
   return toPosix(a).replace(/[\\/]+$/, "").toLowerCase() === toPosix(b).replace(/[\\/]+$/, "").toLowerCase();
 }
 
+const IGNORED_DIRS = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  ".next",
+  ".nuxt",
+  ".svelte-kit",
+  ".astro",
+  ".turbo",
+  ".cache",
+  "coverage",
+  "__pycache__",
+  ".venv",
+  "venv",
+  "env",
+  "target",
+  "vendor",
+  ".opencode-pocket",
+  ".playwright-mcp",
+]);
+
+/** Find files modified since a moment inside a workspace (catches shell/python/npm-created files). */
+async function scanRecentFiles(root: string, since: number, limit = 120): Promise<string[]> {
+  const results: string[] = [];
+  const stack: { dir: string; rel: string; depth: number }[] = [{ dir: root, rel: "", depth: 0 }];
+  while (stack.length > 0 && results.length < limit) {
+    const current = stack.pop()!;
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = await fs.readdir(current.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (results.length >= limit) break;
+      const entryRel = current.rel ? `${current.rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (current.depth < 6 && !IGNORED_DIRS.has(entry.name) && !entry.name.startsWith(".git")) {
+          stack.push({ dir: path.join(current.dir, entry.name), rel: entryRel, depth: current.depth + 1 });
+        }
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      try {
+        const stat = await fs.stat(path.join(current.dir, entry.name));
+        if (stat.mtimeMs >= since) results.push(entryRel);
+      } catch {
+        // unreadable — skip
+      }
+    }
+  }
+  return results;
+}
+
 export default Plugin.define({
   id: "opencode-pocket",
   async setup(ctx) {
@@ -72,6 +126,7 @@ export default Plugin.define({
     const pending = new Map<string, PendingTurn>();
     const toolNames = new Map<string, { name: string; sessionID: string }>();
     const activeByDir = new Map<string, Set<string>>();
+    const turnStarts = new Map<string, number>();
     const sessionOwners = new Map<string, { directory: string | undefined; at: number }>();
     const titleCache = new Map<string, { title: string | undefined; at: number }>();
     const debug = (...args: unknown[]) => {
@@ -469,9 +524,18 @@ export default Plugin.define({
     async function flushSession(sessionID: string, outcome: Outcome) {
       const entry = pending.get(sessionID);
       pending.delete(sessionID);
-      const candidates = entry ? [...entry.files] : [];
+      const candidates = new Set<string>(entry ? entry.files : []);
+      const startedAt = turnStarts.get(sessionID);
+      turnStarts.delete(sessionID);
+      const scanSince = startedAt ?? Date.now() - 120_000;
+      try {
+        for (const rel of await scanRecentFiles(locationDir, scanSince - 1500)) candidates.add(rel);
+      } catch (error) {
+        debug("scan failed", String(error));
+      }
       const existing: { rel: string; abs: string; size: number; mtime: number; name: string; kind: string }[] = [];
       for (const rel of candidates) {
+        if (rel.split("/").some((segment) => IGNORED_DIRS.has(segment))) continue;
         try {
           const abs = path.resolve(locationDir, rel);
           const stat = await fs.stat(abs);
@@ -569,7 +633,10 @@ export default Plugin.define({
           if (!(await ownsSession(sessionID))) continue;
           const key = locationDir.toLowerCase();
           const set = activeByDir.get(key) ?? new Set<string>();
-          set.add(sessionID);
+          if (!set.has(sessionID)) {
+            set.add(sessionID);
+            turnStarts.set(sessionID, Date.now());
+          }
           activeByDir.set(key, set);
           debug("execution started", sessionID);
           continue;

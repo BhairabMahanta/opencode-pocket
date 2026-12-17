@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "../state";
 import { FileCard, EmptyState } from "../components/FileCard";
+import { EmptyEnvelope } from "../components/Illustration";
 import { Icon } from "../components/Icon";
 import { fetchChanges } from "../lib/api";
 import { formatDateTime } from "../lib/kinds";
@@ -70,16 +71,25 @@ export function SessionPage({ id }: { id: string }) {
 
   return (
     <div className="detail-page">
+      <div className="airmail-rail" aria-hidden="true" />
       <header className="detail-bar">
-        <button type="button" className="icon-btn" onClick={() => goBack({ name: "home" })} aria-label="Back">
-          <Icon name="back" size={22} />
+        <button type="button" className="icon-btn bordered" onClick={() => goBack({ name: "home" })} aria-label="Back">
+          <Icon name="back" size={20} />
         </button>
         <div className="detail-title">
           <div className="detail-name">Session</div>
           <div className="detail-sub">Files changed &amp; ready to share</div>
         </div>
-        <button type="button" className={`icon-btn${loading ? " spinning" : ""}`} onClick={() => { void load(); void refresh({ silent: true }); }} aria-label="Refresh">
-          <Icon name="refresh" size={20} />
+        <button
+          type="button"
+          className={`icon-btn bordered${loading ? " spinning" : ""}`}
+          onClick={() => {
+            void load();
+            void refresh({ silent: true });
+          }}
+          aria-label="Refresh"
+        >
+          <Icon name="refresh" size={19} />
         </button>
       </header>
 
@@ -100,9 +110,13 @@ export function SessionPage({ id }: { id: string }) {
           </div>
         )}
 
-        <h2 className="section-title">Files in this session</h2>
+        <div className="section-head">
+          <h2 className="section-title">Files in this session</h2>
+          <span className="section-rule" aria-hidden="true" />
+          <span className="section-count">{items.length}</span>
+        </div>
         {loading && items.length === 0 ? (
-          <div className="card-list">
+          <div className="manifest">
             {[0, 1].map((index) => (
               <div className="file-card skeleton" key={index}>
                 <div className="file-tile skeleton-tile" />
@@ -114,11 +128,11 @@ export function SessionPage({ id }: { id: string }) {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <EmptyState icon="inbox" title="No files changed yet">
+          <EmptyState art={<EmptyEnvelope />} title="No files changed yet">
             When the agent creates or edits files in this session they'll show up here.
           </EmptyState>
         ) : (
-          <div className="card-list">
+          <div className="manifest">
             {items.map((item) => (
               <FileCard item={item} key={`${item.directory}:${item.path}`} showSession={false} />
             ))}

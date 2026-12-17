@@ -226,19 +226,23 @@ export function Icon({
 export function LogoMark({ size = 34 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="pocket-logo-grad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#4f8ef7" />
-          <stop offset="1" stopColor="#6d5efc" />
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#pocket-logo-grad)" />
-      <rect x="20" y="13" width="24" height="36" rx="5" fill="#fff" />
-      <path d="M37 13h3a5 5 0 0 1 4 4v3l-7-7z" fill="#d6deff" />
-      <rect x="25" y="25" width="14" height="3.2" rx="1.6" fill="#6366f1" />
-      <rect x="25" y="31" width="10" height="3.2" rx="1.6" fill="#6366f1" />
-      <circle cx="32" cy="42" r="6.4" fill="#4f46e5" />
-      <path d="M32 38v5.2M29.6 41.4L32 43.8l2.4-2.4" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="#F25622" />
+      <rect x="21" y="10.5" width="22" height="29" rx="4" fill="#F7F0E4" stroke="#1A0F0A" strokeWidth="2.4" />
+      <text
+        x="32"
+        y="33"
+        textAnchor="middle"
+        fontFamily="'Instrument Serif', Georgia, serif"
+        fontStyle="italic"
+        fontWeight="700"
+        fontSize="25"
+        fill="#1A0F0A"
+      >
+        P
+      </text>
+      <rect x="10.5" y="28.5" width="43" height="25" rx="5" fill="#F7F0E4" stroke="#1A0F0A" strokeWidth="2.6" />
+      <path d="M13 32.5L32 46.2l19-13.7" stroke="#1A0F0A" strokeWidth="2.4" strokeLinejoin="round" fill="none" />
+      <circle cx="32" cy="46" r="2.7" fill="#F25622" stroke="#1A0F0A" strokeWidth="1.6" />
     </svg>
   );
 }

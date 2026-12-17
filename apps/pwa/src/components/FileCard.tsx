@@ -61,20 +61,26 @@ export function FileCard({ item, showSession = true }: { item: Deliverable; show
 
 export function EmptyState({
   icon = "inbox",
+  art,
   title,
   children,
   action,
 }: {
   icon?: React.ComponentProps<typeof Icon>["name"];
+  art?: ReactNode;
   title: string;
   children?: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="empty">
-      <div className="empty-icon">
-        <Icon name={icon} size={28} />
-      </div>
+      {art ? (
+        <div className="empty-art-wrap">{art}</div>
+      ) : (
+        <div className="empty-icon">
+          <Icon name={icon} size={28} />
+        </div>
+      )}
       <div className="empty-title">{title}</div>
       {children && <div className="empty-text">{children}</div>}
       {action && <div className="empty-action">{action}</div>}

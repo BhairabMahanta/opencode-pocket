@@ -8,18 +8,18 @@ export interface KindMeta {
 }
 
 export const KIND_META: Record<FileKind, KindMeta> = {
-  pdf: { label: "PDF", color: "#ff7b72", soft: "rgba(255,123,114,0.14)", glyph: "PDF" },
-  doc: { label: "Document", color: "#6cb6ff", soft: "rgba(108,182,255,0.14)", glyph: "DOC" },
-  sheet: { label: "Spreadsheet", color: "#4ade80", soft: "rgba(74,222,128,0.14)", glyph: "XLS" },
-  slides: { label: "Slides", color: "#ffa657", soft: "rgba(255,166,87,0.14)", glyph: "PPT" },
-  image: { label: "Image", color: "#d2a8ff", soft: "rgba(210,168,255,0.14)", glyph: "IMG" },
-  video: { label: "Video", color: "#f778ba", soft: "rgba(247,120,186,0.14)", glyph: "VID" },
-  audio: { label: "Audio", color: "#39c5cf", soft: "rgba(57,197,207,0.14)", glyph: "AUD" },
-  archive: { label: "Archive", color: "#e3b341", soft: "rgba(227,179,65,0.14)", glyph: "ZIP" },
-  html: { label: "Web page", color: "#79c0ff", soft: "rgba(121,192,255,0.14)", glyph: "WEB" },
-  text: { label: "Text", color: "#a5b3c4", soft: "rgba(165,179,196,0.14)", glyph: "TXT" },
-  code: { label: "Code", color: "#a5d6ff", soft: "rgba(165,214,255,0.14)", glyph: "CODE" },
-  other: { label: "File", color: "#9aa7b8", soft: "rgba(154,167,184,0.14)", glyph: "FILE" },
+  pdf: { label: "PDF", color: "var(--k-pdf)", soft: "var(--k-pdf-soft)", glyph: "PDF" },
+  doc: { label: "Document", color: "var(--k-doc)", soft: "var(--k-doc-soft)", glyph: "DOC" },
+  sheet: { label: "Spreadsheet", color: "var(--k-sheet)", soft: "var(--k-sheet-soft)", glyph: "XLS" },
+  slides: { label: "Slides", color: "var(--k-slides)", soft: "var(--k-slides-soft)", glyph: "PPT" },
+  image: { label: "Image", color: "var(--k-image)", soft: "var(--k-image-soft)", glyph: "IMG" },
+  video: { label: "Video", color: "var(--k-video)", soft: "var(--k-video-soft)", glyph: "VID" },
+  audio: { label: "Audio", color: "var(--k-audio)", soft: "var(--k-audio-soft)", glyph: "AUD" },
+  archive: { label: "Archive", color: "var(--k-archive)", soft: "var(--k-archive-soft)", glyph: "ZIP" },
+  html: { label: "Web page", color: "var(--k-html)", soft: "var(--k-html-soft)", glyph: "WEB" },
+  text: { label: "Text", color: "var(--k-text)", soft: "var(--k-text-soft)", glyph: "TXT" },
+  code: { label: "Code", color: "var(--k-code)", soft: "var(--k-code-soft)", glyph: "CODE" },
+  other: { label: "File", color: "var(--k-other)", soft: "var(--k-other-soft)", glyph: "FILE" },
 };
 
 const EXT_KINDS: Record<string, FileKind> = {

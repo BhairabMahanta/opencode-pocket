@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { EmptyState, FileTile } from "../components/FileCard";
+import { EmptyEnvelope } from "../components/Illustration";
 import { Icon } from "../components/Icon";
 import { baseName, kindOfName, parentDir, toPosix } from "../lib/kinds";
 import { navigate } from "../lib/router";
@@ -41,18 +42,29 @@ function ProjectPicker() {
 
   return (
     <Shell active="browse">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Browse</h1>
-          <p className="page-sub">Every file in your projects — not just the ones you shared</p>
+      <div className="masthead">
+        <div className="masthead-row">
+          <h1 className="masthead-title">Browse</h1>
         </div>
+        <p className="masthead-sub">
+          Every file in your projects, <em>not just the shared ones.</em>
+        </p>
       </div>
       {directories.length === 0 ? (
-        <EmptyState icon="folder" title="No projects found">
+        <EmptyState
+          art={<EmptyEnvelope />}
+          title="No projects found"
+          action={
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "home" })}>
+              <Icon name="inbox" size={18} />
+              Back to Files
+            </button>
+          }
+        >
           Start a session on your computer and ask your agent to create something. Its project will show up here.
         </EmptyState>
       ) : (
-        <div className="card-list">
+        <div className="manifest">
           {directories.map((entry) => (
             <button
               key={entry.directory}
@@ -61,11 +73,11 @@ function ProjectPicker() {
               onClick={() => navigate({ name: "browse", dir: entry.directory, path: "" })}
             >
               <span className="row-tile folder-tile">
-                <Icon name="folder" size={22} />
+                <Icon name="folder" size={21} />
               </span>
               <span className="row-main">
                 <span className="row-title">{entry.label}</span>
-                <span className="row-sub">{entry.directory}</span>
+                <span className="row-sub">{entry.source}</span>
               </span>
               <Icon name="chevronRight" size={18} className="row-chevron" />
             </button>
@@ -152,56 +164,58 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
 
   return (
     <Shell active="browse">
-      <button type="button" className="project-bar" onClick={() => navigate({ name: "browse" })}>
-        <span className="row-tile folder-tile small">
-          <Icon name="folder" size={18} />
-        </span>
-        <span className="row-main">
-          <span className="row-title">{rootName}</span>
-          <span className="row-sub">{dir}</span>
-        </span>
-        <span className="project-change">
-          Change
-          <Icon name="chevronDown" size={14} />
-        </span>
-      </button>
-
-      <div className="breadcrumbs" aria-label="Breadcrumb">
-        <button type="button" className="crumb" onClick={() => navigate({ name: "browse", dir, path: "" })}>
-          {rootName}
+      <div className="browse-top">
+        <button type="button" className="project-bar" onClick={() => navigate({ name: "browse" })}>
+          <span className="row-tile folder-tile small">
+            <Icon name="folder" size={18} />
+          </span>
+          <span className="row-main">
+            <span className="row-title">{rootName}</span>
+            <span className="row-sub">{dir}</span>
+          </span>
+          <span className="project-change">
+            Change
+            <Icon name="chevronDown" size={14} />
+          </span>
         </button>
-        {segments.map((segment, index) => {
-          const subPath = segments.slice(0, index + 1).join("/");
-          const last = index === segments.length - 1;
-          return (
-            <span className="crumb-wrap" key={subPath}>
-              <Icon name="chevronRight" size={13} className="crumb-sep" />
-              <button
-                type="button"
-                className={`crumb${last ? " current" : ""}`}
-                onClick={() => navigate({ name: "browse", dir, path: subPath })}
-              >
-                {segment}
-              </button>
-            </span>
-          );
-        })}
-      </div>
 
-      <div className="search-box">
-        <Icon name="search" size={18} />
-        <input
-          type="search"
-          placeholder="Filter or search this project…"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          aria-label="Filter files"
-        />
-        {(filter || searching) && (
-          <button type="button" className="search-clear" onClick={() => setFilter("")} aria-label="Clear filter">
-            <Icon name="close" size={16} />
+        <div className="breadcrumbs" aria-label="Breadcrumb">
+          <button type="button" className="crumb" onClick={() => navigate({ name: "browse", dir, path: "" })}>
+            {rootName}
           </button>
-        )}
+          {segments.map((segment, index) => {
+            const subPath = segments.slice(0, index + 1).join("/");
+            const last = index === segments.length - 1;
+            return (
+              <span className="crumb-wrap" key={subPath}>
+                <span className="crumb-sep">/</span>
+                <button
+                  type="button"
+                  className={`crumb${last ? " current" : ""}`}
+                  onClick={() => navigate({ name: "browse", dir, path: subPath })}
+                >
+                  {segment}
+                </button>
+              </span>
+            );
+          })}
+        </div>
+
+        <div className="search-box">
+          <Icon name="search" size={18} />
+          <input
+            type="search"
+            placeholder="Filter or search this project…"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            aria-label="Filter files"
+          />
+          {(filter || searching) && (
+            <button type="button" className="search-clear" onClick={() => setFilter("")} aria-label="Clear filter">
+              <Icon name="close" size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -212,17 +226,15 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
       )}
 
       {searchResults !== null ? (
-        <div className="card-list">
+        <div className="manifest">
           {searching && searchResults.length === 0 && <div className="hint-line">Searching…</div>}
-          {!searching && searchResults.length === 0 && (
-            <div className="hint-line">No files match “{filter.trim()}”.</div>
-          )}
+          {!searching && searchResults.length === 0 && <div className="hint-line">No files match “{filter.trim()}”.</div>}
           {searchResults.map((entry) => (
             <EntryRow entry={entry} dir={dir} key={`${entry.type}:${entry.path}`} showParent />
           ))}
         </div>
       ) : loading ? (
-        <div className="card-list">
+        <div className="manifest">
           {[0, 1, 2, 3].map((index) => (
             <div className="row-btn skeleton" key={index}>
               <div className="row-tile skeleton-tile" />
@@ -233,11 +245,20 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <EmptyState icon="folder" title="This folder is empty">
+        <EmptyState
+          art={<EmptyEnvelope />}
+          title="This folder is empty"
+          action={
+            <button type="button" className="btn btn-secondary" onClick={() => navigate({ name: "browse", dir, path: segments.slice(0, -1).join("/") })}>
+              <Icon name="back" size={17} />
+              Go up
+            </button>
+          }
+        >
           Files your agent saves here will appear in this list.
         </EmptyState>
       ) : (
-        <div className="card-list">
+        <div className="manifest">
           {visible.map((entry) => (
             <EntryRow entry={entry} dir={dir} key={`${entry.type}:${entry.path}`} />
           ))}
@@ -263,7 +284,7 @@ function EntryRow({ entry, dir, showParent = false }: { entry: FsEntry; dir: str
     >
       {isDir ? (
         <span className="row-tile folder-tile">
-          <Icon name="folder" size={22} />
+          <Icon name="folder" size={21} />
         </span>
       ) : (
         <FileTile kind={kind} size={42} />
@@ -272,7 +293,11 @@ function EntryRow({ entry, dir, showParent = false }: { entry: FsEntry; dir: str
         <span className="row-title">{name}</span>
         {showParent && parent && <span className="row-sub">{parent}/</span>}
       </span>
-      {isDir && <Icon name="chevronRight" size={18} className="row-chevron" />}
+      {isDir ? (
+        <Icon name="chevronRight" size={18} className="row-chevron" />
+      ) : (
+        <Icon name="arrowRight" size={16} className="row-chevron" />
+      )}
     </button>
   );
 }

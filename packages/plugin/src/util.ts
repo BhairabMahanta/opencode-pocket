@@ -142,10 +142,12 @@ export function humanList(names: string[], max = 3): string {
   return `${unique.slice(0, max).join(", ")} +${unique.length - max} more`;
 }
 
+export const HOSTED_PWA_URL = "https://bhairabmahanta.github.io/opencode-pocket/";
+
 export function normalizeOptions(raw: unknown): PocketOptions {
   const o = (raw ?? {}) as Record<string, unknown>;
   const defaults = {
-    pwaUrl: null,
+    pwaUrl: HOSTED_PWA_URL,
     webPush: true,
     nativePush: true,
     notify: "changes",
@@ -153,11 +155,13 @@ export function normalizeOptions(raw: unknown): PocketOptions {
     maxChanges: 500,
   } satisfies PocketOptions;
 
-  let pwaUrl: string | null = null;
+  let pwaUrl: string | null = HOSTED_PWA_URL;
   if (typeof o.pwaUrl === "string" && o.pwaUrl.trim()) {
     pwaUrl = o.pwaUrl.trim();
     if (!/^https?:\/\//i.test(pwaUrl)) pwaUrl = `https://${pwaUrl}`;
     if (!pwaUrl.endsWith("/")) pwaUrl += "/";
+  } else if (typeof o.pwaUrl === "string" && o.pwaUrl.trim() === "") {
+    pwaUrl = null;
   }
 
   const notify = o.notify === "always" || o.notify === "off" ? o.notify : "changes";

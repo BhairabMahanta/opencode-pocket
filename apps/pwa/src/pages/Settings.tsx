@@ -118,11 +118,13 @@ export function SettingsPage() {
 
   return (
     <Shell active="settings">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Settings</h1>
-          <p className="page-sub">Connection, notifications and appearance</p>
+      <div className="masthead">
+        <div className="masthead-row">
+          <h1 className="masthead-title">Settings</h1>
         </div>
+        <p className="masthead-sub">
+          Connection, alerts <em>&amp; appearance.</em>
+        </p>
       </div>
 
       <section className="settings-section">

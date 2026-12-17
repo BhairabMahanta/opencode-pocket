@@ -4,7 +4,7 @@ The server plugin for [OpenCode Pocket](https://github.com/BhairabMahanta/openco
 
 ## What it does
 
-- **Auto-detects every file your agent creates or changes** in a session (no git required) and adds it to your Pocket library.
+- **Auto-detects files your agent creates or changes** in a session (no git required) — tracks tool writes (`write`/`edit`/`patch`) and scans the workspace at the end of each turn for files modified since the turn started, so shell/Python-generated PDFs and reports are caught too.
 - **`pocket_share` tool** — the agent can mark deliverables (PDF, Word, Excel, images, archives, reports…) and returns tap-to-open links you can put in the chat.
 - **Web Push notifications** to your Pocket PWA when a prompt finishes or files change (VAPID keys are generated and stored locally for you).
 - **Native push notifications** through OpenCode's own phone notification relay, when available.
@@ -56,9 +56,9 @@ npm run build:plugin
 
 ## Options
 
-| Option            | Default        | Description                                                                 |
-| ----------------- | -------------- | --------------------------------------------------------------------------- |
-| `pwaUrl`          | `null`         | Public URL of the Pocket PWA. Used for tap-to-open links returned by `pocket_share`. |
+| Option            | Default                                             | Description                                                                 |
+| ----------------- | --------------------------------------------------- | --------------------------------------------------------------------------- |
+| `pwaUrl`          | `https://bhairabmahanta.github.io/opencode-pocket/` | Public URL of the Pocket PWA used for tap-to-open links (`""` disables links). |
 | `webPush`         | `true`         | Send Web Push notifications to subscribed Pocket apps.                      |
 | `nativePush`      | `true`         | Send extra notifications through OpenCode's native phone push relay.        |
 | `notify`          | `"changes"`    | `"changes"` (notify when files changed), `"always"` (also plain prompt-finished), `"off"`. |

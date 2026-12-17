@@ -7838,21 +7838,24 @@ function humanList(names, max = 3) {
   if (unique.length <= max) return unique.join(", ");
   return `${unique.slice(0, max).join(", ")} +${unique.length - max} more`;
 }
+var HOSTED_PWA_URL = "https://bhairabmahanta.github.io/opencode-pocket/";
 function normalizeOptions(raw) {
   const o = raw ?? {};
   const defaults = {
-    pwaUrl: null,
+    pwaUrl: HOSTED_PWA_URL,
     webPush: true,
     nativePush: true,
     notify: "changes",
     maxDeliverables: 300,
     maxChanges: 500
   };
-  let pwaUrl = null;
+  let pwaUrl = HOSTED_PWA_URL;
   if (typeof o.pwaUrl === "string" && o.pwaUrl.trim()) {
     pwaUrl = o.pwaUrl.trim();
     if (!/^https?:\/\//i.test(pwaUrl)) pwaUrl = `https://${pwaUrl}`;
     if (!pwaUrl.endsWith("/")) pwaUrl += "/";
+  } else if (typeof o.pwaUrl === "string" && o.pwaUrl.trim() === "") {
+    pwaUrl = null;
   }
   const notify = o.notify === "always" || o.notify === "off" ? o.notify : "changes";
   return {
@@ -7909,6 +7912,56 @@ function extractToolPaths(tool, input) {
 function samePath(a, b) {
   return toPosix(a).replace(/[\\/]+$/, "").toLowerCase() === toPosix(b).replace(/[\\/]+$/, "").toLowerCase();
 }
+var IGNORED_DIRS = /* @__PURE__ */ new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  ".next",
+  ".nuxt",
+  ".svelte-kit",
+  ".astro",
+  ".turbo",
+  ".cache",
+  "coverage",
+  "__pycache__",
+  ".venv",
+  "venv",
+  "env",
+  "target",
+  "vendor",
+  ".opencode-pocket",
+  ".playwright-mcp"
+]);
+async function scanRecentFiles(root, since, limit = 120) {
+  const results = [];
+  const stack = [{ dir: root, rel: "", depth: 0 }];
+  while (stack.length > 0 && results.length < limit) {
+    const current = stack.pop();
+    let entries;
+    try {
+      entries = await fs2.readdir(current.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (results.length >= limit) break;
+      const entryRel = current.rel ? `${current.rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (current.depth < 6 && !IGNORED_DIRS.has(entry.name) && !entry.name.startsWith(".git")) {
+          stack.push({ dir: path3.join(current.dir, entry.name), rel: entryRel, depth: current.depth + 1 });
+        }
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      try {
+        const stat = await fs2.stat(path3.join(current.dir, entry.name));
+        if (stat.mtimeMs >= since) results.push(entryRel);
+      } catch {
+      }
+    }
+  }
+  return results;
+}
 var index_default = Plugin.define({
   id: "opencode-pocket",
   async setup(ctx) {
@@ -7917,6 +7970,7 @@ var index_default = Plugin.define({
     const pending = /* @__PURE__ */ new Map();
     const toolNames = /* @__PURE__ */ new Map();
     const activeByDir = /* @__PURE__ */ new Map();
+    const turnStarts = /* @__PURE__ */ new Map();
     const sessionOwners = /* @__PURE__ */ new Map();
     const titleCache = /* @__PURE__ */ new Map();
     const debug = (...args) => {
@@ -8265,9 +8319,18 @@ ${lines.join("\n")}`;
     async function flushSession(sessionID, outcome) {
       const entry = pending.get(sessionID);
       pending.delete(sessionID);
-      const candidates = entry ? [...entry.files] : [];
+      const candidates = new Set(entry ? entry.files : []);
+      const startedAt = turnStarts.get(sessionID);
+      turnStarts.delete(sessionID);
+      const scanSince = startedAt ?? Date.now() - 12e4;
+      try {
+        for (const rel of await scanRecentFiles(locationDir, scanSince - 1500)) candidates.add(rel);
+      } catch (error) {
+        debug("scan failed", String(error));
+      }
       const existing = [];
       for (const rel of candidates) {
+        if (rel.split("/").some((segment) => IGNORED_DIRS.has(segment))) continue;
         try {
           const abs = path3.resolve(locationDir, rel);
           const stat = await fs2.stat(abs);
@@ -8358,7 +8421,10 @@ ${lines.join("\n")}`;
           if (!await ownsSession(sessionID)) continue;
           const key = locationDir.toLowerCase();
           const set = activeByDir.get(key) ?? /* @__PURE__ */ new Set();
-          set.add(sessionID);
+          if (!set.has(sessionID)) {
+            set.add(sessionID);
+            turnStarts.set(sessionID, Date.now());
+          }
           activeByDir.set(key, set);
           debug("execution started", sessionID);
           continue;

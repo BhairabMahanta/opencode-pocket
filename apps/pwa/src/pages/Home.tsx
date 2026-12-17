@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { EmptyState, FileCard } from "../components/FileCard";
+import { EmptyEnvelope } from "../components/Illustration";
 import { Icon } from "../components/Icon";
 import { dayGroup } from "../lib/kinds";
 import { navigate } from "../lib/router";
@@ -47,16 +48,27 @@ export function HomePage() {
 
   const hasAny = deliverables.length > 0;
   const sharedCount = deliverables.filter((item) => item.origin === "agent").length;
+  const total = deliverables.length;
 
   return (
     <Shell active="files">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Files</h1>
-          <p className="page-sub">
-            {hasAny ? `${sharedCount} shared · ${deliverables.length - sharedCount} auto-detected` : "Deliverables from your agent"}
-          </p>
+      <div className="masthead">
+        <div className="masthead-row">
+          <h1 className="masthead-title">Files</h1>
+          {hasAny && (
+            <div className="tally" aria-label={`${sharedCount} shared, ${total - sharedCount} auto-detected`}>
+              <span className="tally-num">{String(total).padStart(2, "0")}</span>
+              <span className="tally-label">
+                {sharedCount} shared
+                <br />
+                {total - sharedCount} auto
+              </span>
+            </div>
+          )}
         </div>
+        <p className="masthead-sub">
+          What your agent made, <em>ready to share.</em>
+        </p>
       </div>
 
       {hasAny && (
@@ -94,7 +106,7 @@ export function HomePage() {
       )}
 
       {!loaded && (
-        <div className="card-list">
+        <div className="manifest">
           {[0, 1, 2].map((index) => (
             <div className="file-card skeleton" key={index}>
               <div className="file-tile skeleton-tile" />
@@ -109,17 +121,17 @@ export function HomePage() {
 
       {loaded && !hasAny && (
         <EmptyState
-          icon="inbox"
-          title="Nothing here yet"
+          art={<EmptyEnvelope />}
+          title="No deliveries yet"
           action={
-            <button type="button" className="btn btn-secondary" onClick={() => navigate({ name: "browse" })}>
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "browse" })}>
               <Icon name="folder" size={18} />
               Browse project files
             </button>
           }
         >
-          Ask your agent to make something — a PDF, document, image or report — and it lands here automatically. Files the agent
-          shares with <code>pocket_share</code> appear with a link in the chat too.
+          Ask your agent for something — a PDF, a report, an image — and it lands here when the turn finishes. Files the agent
+          shares with <code>pocket_share</code> get a tappable link in the chat too.
           <button type="button" className="link-btn compact" onClick={() => void refresh()}>
             <Icon name="refresh" size={15} />
             Refresh
@@ -135,8 +147,14 @@ export function HomePage() {
 
       {groups.map(([label, items]) => (
         <section className="section" key={label}>
-          <h2 className="section-title">{label}</h2>
-          <div className="card-list">
+          <div className="section-head">
+            <h2 className="section-title">{label}</h2>
+            <span className="section-rule" aria-hidden="true" />
+            <span className="section-count">
+              {items.length} {items.length === 1 ? "file" : "files"}
+            </span>
+          </div>
+          <div className="manifest">
             {items.map((item) => (
               <FileCard item={item} key={item.id} />
             ))}

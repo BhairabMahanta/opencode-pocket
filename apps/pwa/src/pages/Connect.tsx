@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Api, normalizeServerUrl, type Connection } from "../lib/api";
 import type { ThemeChoice } from "../lib/connection";
 import { applyTheme } from "../lib/connection";
@@ -27,16 +27,6 @@ export function ConnectPage({
     applyTheme(next);
     setTheme(next);
   };
-
-  const autoRan = useRef(false);
-  useEffect(() => {
-    if (autoRan.current) return;
-    autoRan.current = true;
-    if (initial?.url && initial?.password) {
-      void connect(initial.url, initial.password);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   async function connect(rawUrl: string, rawPassword: string) {
     if (busy) return;
@@ -76,6 +66,16 @@ export function ConnectPage({
     onConnected(candidate);
   }
 
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoRan.current) return;
+    autoRan.current = true;
+    if (initial?.url && initial?.password) {
+      void connect(initial.url, initial.password);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     void connect(url, password);
@@ -83,16 +83,30 @@ export function ConnectPage({
 
   return (
     <div className="connect-page">
-      <button type="button" className="theme-fab" onClick={cycleTheme} aria-label="Change theme">
-        <Icon name={theme === "light" ? "sun" : theme === "dark" ? "moon" : "monitor"} size={19} />
-      </button>
-      <div className="connect-hero">
-        <div className="connect-logo">
-          <LogoMark size={76} />
+      <section className="connect-hero">
+        <div className="connect-topline">
+          <span className="connect-brand-mark">
+            <LogoMark size={34} />
+            <span>OpenCode Pocket</span>
+          </span>
+          <button type="button" className="theme-fab" onClick={cycleTheme} aria-label="Change theme">
+            <Icon name={theme === "light" ? "sun" : theme === "dark" ? "moon" : "monitor"} size={18} />
+          </button>
         </div>
-        <h1>OpenCode Pocket</h1>
-        <p>Preview, download and share the files your agent creates — straight from your phone.</p>
-      </div>
+        <div className="connect-stamp" aria-hidden="true">
+          <span>Dispatch</span>
+          <strong>01</strong>
+        </div>
+        <h1 className="connect-headline">
+          Your agent makes it.
+          <br />
+          <em>Pocket brings it.</em>
+        </h1>
+        <p className="connect-lede">
+          Preview, download and share the files your agent creates — straight from your phone.
+        </p>
+        <div className="connect-rail" aria-hidden="true" />
+      </section>
 
       <form className="connect-card" onSubmit={submit}>
         <label className="field">
@@ -163,14 +177,14 @@ export function ConnectPage({
               <code>https://….opentunnel.xyz</code>.
             </p>
             <p>
-              <strong>Password</strong> — on your computer open{" "}
-              <code>~/.config/opencode/service.json</code> (Windows: <code>%USERPROFILE%\.config\opencode\service.json</code>)
-              and copy the <code>password</code> value.
+              <strong>Password</strong> — on your computer open <code>~/.config/opencode/service.json</code> (Windows:{" "}
+              <code>%USERPROFILE%\.config\opencode\service.json</code>) and copy the <code>password</code> value.
             </p>
             <p>
               <strong>Hosted Pocket</strong> — if this app isn't served from your computer, allow its origin on the server:{" "}
               <code>opencode service set cors https://&lt;you&gt;.github.io</code>, then restart the service.
             </p>
+            <p>Scan the QR from <code>npm run pair</code> in the repo to fill this form automatically.</p>
           </div>
         )}
       </div>
