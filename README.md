@@ -124,6 +124,10 @@ Or connect manually in the app:
 
 Then, on Android Chrome: **menu ⋮ → Add to Home screen** to install it as an app. Open **Settings → Notifications → Enable notifications**, and tap **Send test** to confirm.
 
+### Updates
+
+Pocket keeps itself current: it checks for a new version when opened, when you return to the app and every few minutes while open. When a new build is deployed, an amber **“New version of Pocket is ready — Refresh”** banner appears at the top — tap it once and the new version loads. **Settings → App updates** shows the installed version, has a **Check for updates** button and a **Refresh now** button when one is pending. (If you're coming from a build before this banner existed, close and reopen the app once after the update deploys.)
+
 > The tunnel URL and password grant access to your OpenCode server. Treat the pairing QR and link like a password.
 
 ### 4. Use it

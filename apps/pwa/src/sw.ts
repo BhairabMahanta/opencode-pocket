@@ -19,6 +19,10 @@ self.addEventListener("install", () => {
   void self.skipWaiting();
 });
 
+self.addEventListener("message", (event: any) => {
+  if (event?.data?.type === "SKIP_WAITING") void self.skipWaiting();
+});
+
 self.addEventListener("activate", (event: any) => {
   event.waitUntil(self.clients.claim());
 });

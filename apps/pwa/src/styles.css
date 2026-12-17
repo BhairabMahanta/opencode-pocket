@@ -2840,3 +2840,77 @@ h3 {
     animation: none;
   }
 }
+
+/* ================================================================ app updates */
+.update-banner {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
+  max-width: 520px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 14px;
+  background: var(--signal);
+  color: var(--signal-ink);
+  border: 1.5px solid color-mix(in srgb, var(--signal) 72%, #000);
+  border-radius: 14px;
+  box-shadow: 0 18px 34px -16px rgba(0, 0, 0, 0.65);
+  z-index: 70;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  animation: banner-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.update-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal-ink);
+  animation: pulse 1.4s ease-in-out infinite;
+  flex-shrink: 0;
+}
+.update-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--signal-ink);
+  color: var(--signal);
+  border: 1.5px solid var(--signal-ink);
+  border-radius: 9px;
+  padding: 6px 11px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-banner {
+    animation: none;
+  }
+  .update-dot {
+    animation: none;
+  }
+}

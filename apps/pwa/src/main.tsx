@@ -10,10 +10,4 @@ createRoot(document.getElementById("root")!).render(
   </React.StrictMode>,
 );
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((error) => {
-      console.warn("[pocket] service worker registration failed", error);
-    });
-  });
-}
+// Service worker registration and update checks live in lib/updates.ts (initAppUpdates).

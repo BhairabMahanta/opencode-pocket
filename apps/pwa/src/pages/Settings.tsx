@@ -3,6 +3,8 @@ import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
+import { useUpdateState } from "../components/UpdateBanner";
+import { applyAppUpdate, checkForUpdate } from "../lib/updates";
 import { Api, normalizeServerUrl, type Connection } from "../lib/api";
 import { disablePush, enablePush, getPushStatus, type PushStatus } from "../lib/push";
 import { formatBytes } from "../lib/kinds";
@@ -43,6 +45,20 @@ export function SettingsPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [standalone] = useState(() => window.matchMedia?.("(display-mode: standalone)").matches ?? false);
+  const updateState = useUpdateState();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const appVersion = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.2.1";
+
+  async function onCheckUpdates() {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    const result = await checkForUpdate();
+    setCheckingUpdate(false);
+    if (result === "available") toast("Update available — tap Refresh now");
+    else if (result === "unsupported") toast("In-app updates aren't supported in this browser");
+    else if (!navigator.onLine) toast("Offline — can't check for updates right now");
+    else toast("You're on the latest version");
+  }
 
   const refreshPush = useCallback(async () => {
     try {
@@ -377,11 +393,49 @@ export function SettingsPage() {
       )}
 
       <section className="settings-section">
+        <h2 className="section-title">App updates</h2>
+        <div className="panel">
+          <div className="panel-row">
+            <span className="panel-icon">
+              <Icon name="refresh" size={20} />
+            </span>
+            <div className="panel-main">
+              <div className="panel-title">Pocket app v{appVersion}</div>
+              <div className="panel-sub">
+                {updateState === "available"
+                  ? "A new version is ready — refresh to load it."
+                  : "Pocket checks for updates automatically. When a new version is deployed, a Refresh banner appears at the top."}
+              </div>
+            </div>
+            {updateState === "available" && <span className="badge badge-accent">New</span>}
+          </div>
+          <div className="panel-actions">
+            {updateState === "available" ? (
+              <button type="button" className="btn btn-primary btn-small" onClick={() => applyAppUpdate()}>
+                <Icon name="refresh" size={16} />
+                Refresh now
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                disabled={checkingUpdate || updateState === "checking" || updateState === "unsupported"}
+                onClick={() => void onCheckUpdates()}
+              >
+                {checkingUpdate || updateState === "checking" ? <span className="spinner" /> : <Icon name="refresh" size={16} />}
+                Check for updates
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section">
         <h2 className="section-title">About</h2>
         <div className="panel about-list">
           <div className="about-row">
             <span>Pocket app</span>
-            <span className="mono">v0.1.0</span>
+            <span className="mono">v{appVersion}</span>
           </div>
           <div className="about-row">
             <span>Plugin</span>

@@ -1,4 +1,4 @@
-// opencode-pocket v0.1.0
+// opencode-pocket v0.2.1
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7881,7 +7881,7 @@ function sessionDeepLink(pwaUrl, sessionID) {
 }
 
 // src/index.ts
-var VERSION = "0.1.0";
+var VERSION = "0.2.1";
 var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits.";
 function compact(value) {
   const record = value;

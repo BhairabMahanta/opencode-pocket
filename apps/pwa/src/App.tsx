@@ -18,6 +18,8 @@ import { FileViewPage } from "./pages/FileView";
 import { SessionPage } from "./pages/Session";
 import { SettingsPage } from "./pages/Settings";
 import { ChatListPage, ChatSessionPage } from "./pages/Chat";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { initAppUpdates } from "./lib/updates";
 import { Icon, LogoMark } from "./components/Icon";
 import {
   MAX_AUTO_BYTES,
@@ -48,6 +50,10 @@ export default function App() {
   const [theme, setThemeState] = useState<ThemeChoice>(() => loadTheme());
   const route = useRoute();
 
+  useEffect(() => {
+    void initAppUpdates();
+  }, []);
+
   const setTheme = useCallback((next: ThemeChoice) => {
     setThemeState(next);
     saveTheme(next);
@@ -70,34 +76,40 @@ export default function App() {
 
   if (!connection) {
     return (
-      <ConnectPage
-        theme={theme}
-        setTheme={setTheme}
-        initial={route.name === "connect" ? { url: route.url, password: route.password } : undefined}
-        onConnected={(next) => {
-          saveConnection(next);
-          setConnection(next);
-          if (window.location.hash.startsWith("#/connect")) navigate({ name: "home" }, { replace: true });
-        }}
-      />
+      <>
+        <ConnectPage
+          theme={theme}
+          setTheme={setTheme}
+          initial={route.name === "connect" ? { url: route.url, password: route.password } : undefined}
+          onConnected={(next) => {
+            saveConnection(next);
+            setConnection(next);
+            if (window.location.hash.startsWith("#/connect")) navigate({ name: "home" }, { replace: true });
+          }}
+        />
+        <UpdateBanner />
+      </>
     );
   }
 
   return (
-    <ConnectedApp
-      key={`${connection.url}|${connection.password}`}
-      connection={connection}
-      theme={theme}
-      setTheme={setTheme}
-      onDisconnect={() => {
-        clearConnection();
-        setConnection(null);
-      }}
-      onUpdateConnection={(next) => {
-        saveConnection(next);
-        setConnection(next);
-      }}
-    />
+    <>
+      <ConnectedApp
+        key={`${connection.url}|${connection.password}`}
+        connection={connection}
+        theme={theme}
+        setTheme={setTheme}
+        onDisconnect={() => {
+          clearConnection();
+          setConnection(null);
+        }}
+        onUpdateConnection={(next) => {
+          saveConnection(next);
+          setConnection(next);
+        }}
+      />
+      <UpdateBanner />
+    </>
   );
 }
 
