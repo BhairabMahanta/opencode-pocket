@@ -3,7 +3,7 @@ import { useApp } from "../state";
 import { Icon } from "../components/Icon";
 import { Preview } from "../components/Preview";
 import { Sheet, SheetAction } from "../components/Sheet";
-import { KIND_META, baseName, formatBytes, formatDateTime, kindOfName, parentDir, timeAgo, toPosix } from "../lib/kinds";
+import { KIND_META, baseName, dirKey, formatBytes, formatDateTime, kindOfName, parentDir, timeAgo, toPosix } from "../lib/kinds";
 import { goBack, navigate } from "../lib/router";
 import { copyText, downloadBlob, shareBlob } from "../lib/share";
 import { getSavedBlob, isFreshSaved } from "../lib/offline";
@@ -36,12 +36,12 @@ async function resolveDirectory(
     const sameSession = matches.filter((item) => item.sessionID === params.session);
     if (sameSession.length > 0) matches = sameSession;
   }
-  const unique = [...new Set(matches.map((item) => item.directory.toLowerCase()))];
+  const unique = [...new Set(matches.map((item) => dirKey(item.directory)))];
   if (unique.length === 1 && matches[0]) return matches[0].directory;
   if (!offline) {
-    const matchingProjects = projectDirs.filter((dir) => matches.some((m) => m.directory === dir));
+    const matchingProjects = projectDirs.filter((dir) => matches.some((m) => dirKey(m.directory) === dirKey(dir)));
     if (matchingProjects.length === 1) return matchingProjects[0];
-    if (new Set(projectDirs.map((d) => d.toLowerCase())).size === 1 && projectDirs[0]) return projectDirs[0];
+    if (new Set(projectDirs.map((d) => dirKey(d))).size === 1 && projectDirs[0]) return projectDirs[0];
   }
   return null;
 }

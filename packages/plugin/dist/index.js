@@ -1,4 +1,4 @@
-// opencode-pocket v0.2.2
+// opencode-pocket v0.2.3
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7721,11 +7721,19 @@ import path2 from "node:path";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
 }
+var CASE_INSENSITIVE_FS = process.platform === "win32";
+function dirKey(dir) {
+  const posix = toPosix(dir).replace(/\/+$/, "");
+  return CASE_INSENSITIVE_FS ? posix.toLowerCase() : posix;
+}
+function samePath(a, b) {
+  return dirKey(a) === dirKey(b);
+}
 function sha1(s) {
   return crypto.createHash("sha1").update(s).digest("hex");
 }
 function fileId(directory, relPath) {
-  return sha1(`${directory.toLowerCase()}\0${relPath}`).slice(0, 16);
+  return sha1(`${dirKey(directory)}\0${relPath}`).slice(0, 16);
 }
 var EXT_KINDS = {
   pdf: "pdf",
@@ -7824,8 +7832,9 @@ function kindOf(name) {
   return EXT_KINDS[ext] ?? "other";
 }
 function resolveInDirectory(directory, input) {
-  const raw = String(input ?? "").trim();
-  if (!raw) return null;
+  const trimmed = String(input ?? "").trim();
+  if (!trimmed) return null;
+  const raw = path2.sep === "/" ? trimmed.replace(/\\/g, "/") : trimmed;
   const abs = path2.isAbsolute(raw) ? path2.resolve(raw) : path2.resolve(directory, raw);
   const rel = path2.relative(directory, abs);
   if (!rel || rel.startsWith("..") || path2.isAbsolute(rel)) return null;
@@ -7881,7 +7890,7 @@ function sessionDeepLink(pwaUrl, sessionID) {
 }
 
 // src/index.ts
-var VERSION = "0.2.2";
+var VERSION = "0.2.3";
 var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits.";
 function compact(value) {
   const record = value;
@@ -7908,9 +7917,6 @@ function extractToolPaths(tool, input) {
     }
   }
   return out;
-}
-function samePath(a, b) {
-  return toPosix(a).replace(/[\\/]+$/, "").toLowerCase() === toPosix(b).replace(/[\\/]+$/, "").toLowerCase();
 }
 var IGNORED_DIRS = /* @__PURE__ */ new Set([
   "node_modules",
@@ -8419,7 +8425,7 @@ ${lines.join("\n")}`;
           const sessionID = data.sessionID;
           if (!sessionID) continue;
           if (!await ownsSession(sessionID)) continue;
-          const key = locationDir.toLowerCase();
+          const key = dirKey(locationDir);
           const set = activeByDir.get(key) ?? /* @__PURE__ */ new Set();
           if (!set.has(sessionID)) {
             set.add(sessionID);
@@ -8449,7 +8455,7 @@ ${lines.join("\n")}`;
           if (typeof file !== "string" || !file) continue;
           const eventDir = typeof ev.location?.directory === "string" ? ev.location.directory : locationDir;
           if (!samePath(eventDir, locationDir)) continue;
-          const key = locationDir.toLowerCase();
+          const key = dirKey(locationDir);
           const active = activeByDir.get(key);
           if (!active || active.size === 0) continue;
           for (const sessionID of active) rememberChange(sessionID, file);
@@ -8458,7 +8464,7 @@ ${lines.join("\n")}`;
         if (type === "session.execution.succeeded" || type === "session.execution.failed" || type === "session.execution.interrupted") {
           const sessionID = data.sessionID;
           if (!sessionID) continue;
-          const key = locationDir.toLowerCase();
+          const key = dirKey(locationDir);
           const active = activeByDir.get(key);
           const wasActive = active?.has(sessionID) ?? false;
           if (active && wasActive) {

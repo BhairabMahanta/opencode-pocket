@@ -5,18 +5,19 @@ import { PocketRpc } from "./rpc.js";
 import { mutateState, readState, trimState } from "./store.js";
 import { generateVapid, sendWebPush, type PushPayload } from "./push.js";
 import {
+  dirKey,
   fileDeepLink,
   fileId,
   humanList,
   kindOf,
   normalizeOptions,
   resolveInDirectory,
+  samePath,
   sessionDeepLink,
-  toPosix,
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.2.2";
+const VERSION = "0.2.3";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +
@@ -58,10 +59,6 @@ function extractToolPaths(tool: string, input: unknown): string[] {
     }
   }
   return out;
-}
-
-function samePath(a: string, b: string): boolean {
-  return toPosix(a).replace(/[\\/]+$/, "").toLowerCase() === toPosix(b).replace(/[\\/]+$/, "").toLowerCase();
 }
 
 const IGNORED_DIRS = new Set([
@@ -631,7 +628,7 @@ export default Plugin.define({
           const sessionID: string | undefined = data.sessionID;
           if (!sessionID) continue;
           if (!(await ownsSession(sessionID))) continue;
-          const key = locationDir.toLowerCase();
+          const key = dirKey(locationDir);
           const set = activeByDir.get(key) ?? new Set<string>();
           if (!set.has(sessionID)) {
             set.add(sessionID);
@@ -664,7 +661,7 @@ export default Plugin.define({
           if (typeof file !== "string" || !file) continue;
           const eventDir = typeof ev.location?.directory === "string" ? ev.location.directory : locationDir;
           if (!samePath(eventDir, locationDir)) continue;
-          const key = locationDir.toLowerCase();
+          const key = dirKey(locationDir);
           const active = activeByDir.get(key);
           if (!active || active.size === 0) continue;
           for (const sessionID of active) rememberChange(sessionID, file);
@@ -678,7 +675,7 @@ export default Plugin.define({
         ) {
           const sessionID: string | undefined = data.sessionID;
           if (!sessionID) continue;
-          const key = locationDir.toLowerCase();
+          const key = dirKey(locationDir);
           const active = activeByDir.get(key);
           const wasActive = active?.has(sessionID) ?? false;
           if (active && wasActive) {

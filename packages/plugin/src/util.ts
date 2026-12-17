@@ -6,12 +6,24 @@ export function toPosix(p: string): string {
   return p.replace(/\\/g, "/");
 }
 
+const CASE_INSENSITIVE_FS = process.platform === "win32";
+
+/** Stable identity for a directory (case-folded on Windows, exact on Linux). */
+export function dirKey(dir: string): string {
+  const posix = toPosix(dir).replace(/\/+$/, "");
+  return CASE_INSENSITIVE_FS ? posix.toLowerCase() : posix;
+}
+
+export function samePath(a: string, b: string): boolean {
+  return dirKey(a) === dirKey(b);
+}
+
 export function sha1(s: string): string {
   return crypto.createHash("sha1").update(s).digest("hex");
 }
 
 export function fileId(directory: string, relPath: string): string {
-  return sha1(`${directory.toLowerCase()}\0${relPath}`).slice(0, 16);
+  return sha1(`${dirKey(directory)}\0${relPath}`).slice(0, 16);
 }
 
 const EXT_KINDS: Record<string, FileKind> = {
@@ -114,8 +126,10 @@ export function kindOf(name: string): FileKind {
 
 /** Resolve a user/tool-supplied path against a location directory and refuse escapes. */
 export function resolveInDirectory(directory: string, input: string): { rel: string; abs: string } | null {
-  const raw = String(input ?? "").trim();
-  if (!raw) return null;
+  const trimmed = String(input ?? "").trim();
+  if (!trimmed) return null;
+  // On POSIX systems, accept Windows-style separators from tools/agents (samples\report.pdf).
+  const raw = path.sep === "/" ? trimmed.replace(/\\/g, "/") : trimmed;
   const abs = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(directory, raw);
   const rel = path.relative(directory, abs);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;

@@ -8,6 +8,8 @@
   <a href="https://github.com/BhairabMahanta/opencode-pocket/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/BhairabMahanta/opencode-pocket?color=ffb72b" /></a>
   <a href="https://bhairabmahanta.github.io/opencode-pocket/"><img alt="Live app" src="https://img.shields.io/badge/live%20app-GitHub%20Pages-2b4bff" /></a>
   <img alt="OpenCode v2" src="https://img.shields.io/badge/OpenCode-2.x-0b0f14.svg" />
+  <img alt="Windows and Linux" src="https://img.shields.io/badge/computer-Windows%20%7C%20Linux-2b4bff.svg" />
+  <img alt="Android" src="https://img.shields.io/badge/phone-Android-ffb72b.svg" />
 </p>
 
 <p align="center">
@@ -35,9 +37,11 @@ npx opencode-pocket pair
 
 Scan it with your phone camera (or open the printed link). Pocket opens in your browser with your server URL and password already filled in — tap **Connect**.
 
+**Works on:** Windows and Linux computers running OpenCode 2.x, with an **Android** phone (Chrome). The commands are identical in PowerShell, cmd and a Linux shell. **iPhone/iOS is not supported.**
+
 - **Make it an app:** Chrome menu **⋮ → Add to Home screen**.
-- **Prefer typing it in?** Open <https://bhairabmahanta.github.io/opencode-pocket/>, enter your server URL (the same one the OpenCode mobile app uses, or `http://<computer-ip>:<port>` on the same Wi-Fi) and the password from `~/.config/opencode/service.json` (`%USERPROFILE%\.config\opencode\service.json` on Windows).
-- **Pair options:** `npx opencode-pocket pair --server <url>`, `--pwa <url>`, `--remote`, `--password <pw>`, `--help`. From a clone of this repo, `npm run pair` does the same.
+- **Prefer typing it in?** Open <https://bhairabmahanta.github.io/opencode-pocket/>, enter your server URL (the same one the OpenCode mobile app uses, or `http://<computer-ip>:<port>` on the same Wi-Fi) and the password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json`.
+- **Pair options:** `npx opencode-pocket pair --server <url>`, `--pwa <url>`, `--remote`, `--password <pw>`, `--help`. From a clone of this repo, `npm run pair` does the same. On Linux the command also reads `$XDG_CONFIG_HOME/opencode/service.json`; on Windows it also checks `%APPDATA%\opencode\service.json`.
 - **Notifications:** Pocket → **Settings → Notifications → Enable notifications** → **Send test**.
 
 That's it. Ask your agent for something ("Make me an attendance sheet as a PDF") — when the turn finishes the file appears under **Files**, and a tap-to-open link lands in the chat if the agent called `pocket_share`.
@@ -50,9 +54,9 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
 - 📥 **Offline copies on your phone** — saved files preview, share and download even when your computer is off.
-- ⚡ **One-tap Share** — send files to WhatsApp, Drive, Files or any app via the Android/iOS share sheet; Download works everywhere.
+- ⚡ **One-tap Share** — send files to WhatsApp, Drive, Files or any app via the Android share sheet; Download works everywhere.
 - 🔔 **Notifications** — Web Push when a prompt finishes with changed files, plus OpenCode's own push relay when available.
-- 🛡️ **Safe folders only** — drive roots, `C:\Windows\System32`, Program Files, AppData, your home folder and `.config\opencode` are rejected; Pocket never browses whole drives.
+- 🛡️ **Safe folders only** — never browses whole drives or system files (`C:\`, `C:\Windows\System32`, `Program Files`, `AppData`, `/`, `/etc`, `/usr`, `/home/<you>`, `~/.ssh`, `.config/opencode` are all rejected), on Windows and Linux alike.
 - 🔒 **Local-first** — files go phone ↔ your computer only. The hosted app is a static shell with no backend, no database and no credentials.
 
 ## Good to know
@@ -74,7 +78,13 @@ Saved files live only in the PWA's private storage on that phone (IndexedDB, per
 
 ### Safe folders
 
-OpenCode's `/api/project` can list roots like `C:\`, `D:\`, `C:\Windows\System32` or your home folder. Pocket refuses them: a safe-roots guard rejects drive/filesystem roots, Windows/Program Files/ProgramData, AppData, System32, `$RecycleBin`, `System Volume Information`, the home folder itself, `.config/opencode`/OpenCode data and UNC/device paths. All file calls (projects, listing, search, read, offline save) go through it, plus `..`/absolute-path checks — and the chat list, session view and New chat picker apply the same rule. This locks down what *Pocket* can reach; other clients with your OpenCode password remain governed by OpenCode's own permissions.
+OpenCode's `/api/project` can list roots like `C:\`, `C:\Windows\System32`, `/`, `/etc` or your home folder. Pocket refuses them. The safe-roots guard rejects:
+
+- **Windows:** drive roots (`C:\`, `D:\`), UNC/device paths, `Windows`, `Program Files*`, `ProgramData`, `AppData`, `System32`, `$RecycleBin`, `System Volume Information`, `C:\Users\<you>` itself, `.config\opencode` and OpenCode data.
+- **Linux:** `/`, `/etc`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/dev`, `/proc`, `/sys`, `/root`, `/snap`, `/var` (except `/var/www/<site>`), `/run` (except `/run/media/<user>/<volume>/<folder>`), bare `/opt`/`/srv`/`/tmp`, whole mounted volumes (`/mnt/<drive>`, `/media/<user>/<volume>`), WSL system folders under `/mnt/<drive>`, `/home` and `/home/<you>` themselves, `~/.config/opencode` and OpenCode data under `~/.local/share`/`~/.local/state`/`~/.cache`.
+- **Both:** credential folders (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.password-store`) and Pocket's own scratch dirs. Normal projects like `D:\projects\app`, `/home/you/code/app`, `/var/www/site`, `/opt/app` or `/srv/app` pass.
+
+All file calls (projects, listing, search, read, offline save) go through it, plus `..`/absolute-path checks — and the chat list, session view and New chat picker apply the same rule. This locks down what *Pocket* can reach; other clients with your OpenCode password remain governed by OpenCode's own permissions.
 
 ### Updates
 
@@ -167,7 +177,7 @@ Then open <http://localhost:5173>, connect to `http://127.0.0.1:4097` with passw
 | [`scripts/pair-qr.mjs`](scripts/pair-qr.mjs) | Pairing QR CLI (bundled into the plugin as `opencode-pocket pair`). |
 | [`.github/workflows/pages.yml`](.github/workflows/pages.yml) | Builds and deploys the PWA to GitHub Pages. |
 
-Release: bump versions, `npm run build`, `npm publish -w packages/plugin --access public`, push to `main` (Pages redeploys automatically). Requirements: Node 20+, OpenCode 2.x; Android Chrome is the primary target (iOS Safari works with browser share).
+Release: bump versions, `npm run build`, `npm publish -w packages/plugin --access public`, push to `main` (Pages redeploys automatically). Requirements: Node 20+, OpenCode 2.x, a Windows or Linux computer, and an Android phone with Chrome — iPhone/iOS is not supported.
 
 ## License
 

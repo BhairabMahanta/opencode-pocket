@@ -177,8 +177,9 @@ export function ConnectPage({
               <code>https://….opentunnel.xyz</code>.
             </p>
             <p>
-              <strong>Password</strong> — on your computer open <code>~/.config/opencode/service.json</code> (Windows:{" "}
-              <code>%USERPROFILE%\.config\opencode\service.json</code>) and copy the <code>password</code> value.
+              <strong>Password</strong> — on your computer open the OpenCode service file and copy the <code>password</code> value.
+              Linux: <code>~/.config/opencode/service.json</code> · Windows:{" "}
+              <code>%USERPROFILE%\.config\opencode\service.json</code>.
             </p>
             <p>
               <strong>Hosted Pocket</strong> — if this app isn't served from your computer, allow its origin on the server. For the hosted app:{" "}

@@ -58,7 +58,10 @@ let serverUrl = arg("server", process.env.POCKET_SERVER_URL || "");
 let password = arg("password", process.env.POCKET_PASSWORD || "");
 
 if (!password) {
+  // Linux/macOS: ~/.config/opencode/service.json (or $XDG_CONFIG_HOME/opencode/service.json).
+  // Windows: %USERPROFILE%\.config\opencode\service.json (or %APPDATA%\opencode\service.json).
   const candidates = [
+    process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode", "service.json") : "",
     path.join(os.homedir(), ".config", "opencode", "service.json"),
     process.env.APPDATA ? path.join(process.env.APPDATA, "opencode", "service.json") : "",
   ].filter(Boolean);
@@ -76,7 +79,11 @@ if (!password) {
 }
 
 if (!password) {
-  console.error("Could not find the OpenCode server password. Pass --password or make sure ~/.config/opencode/service.json exists.");
+  console.error(
+    "Could not find the OpenCode server password. Pass --password or make sure the service file exists:\n" +
+      "  Linux:   ~/.config/opencode/service.json (or $XDG_CONFIG_HOME/opencode/service.json)\n" +
+      "  Windows: %USERPROFILE%\\.config\\opencode\\service.json",
+  );
   console.error("Tip: run this on the computer where OpenCode is installed — `npx opencode-pocket pair`.");
   process.exit(1);
 }

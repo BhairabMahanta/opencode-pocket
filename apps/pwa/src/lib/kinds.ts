@@ -228,6 +228,12 @@ export function dayGroup(ts: number): string {
   return then.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }
 
+/** Stable directory identity: case-folded for Windows drive paths, exact on Linux. */
+export function dirKey(p: string): string {
+  const clean = toPosix(p).replace(/\/+$/, "");
+  return /^[a-zA-Z]:\//.test(clean) ? clean.toLowerCase() : clean;
+}
+
 export function baseName(p: string): string {
   const clean = p.replace(/\\/g, "/").replace(/\/+$/, "");
   const index = clean.lastIndexOf("/");

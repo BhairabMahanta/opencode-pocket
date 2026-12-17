@@ -4,7 +4,7 @@ import { FileCard, EmptyState } from "../components/FileCard";
 import { EmptyEnvelope } from "../components/Illustration";
 import { Icon } from "../components/Icon";
 import { fetchChanges } from "../lib/api";
-import { formatDateTime } from "../lib/kinds";
+import { dirKey, formatDateTime } from "../lib/kinds";
 import { goBack } from "../lib/router";
 import type { ChangeRecord, Deliverable, SessionInfo } from "../lib/types";
 
@@ -64,7 +64,7 @@ export function SessionPage({ id }: { id: string }) {
   const items = useMemo(() => {
     const map = new Map<string, Deliverable>();
     for (const change of changes ?? []) {
-      const key = `${change.directory.toLowerCase()}::${change.path}`;
+      const key = `${dirKey(change.directory)}::${change.path}`;
       const existing = map.get(key);
       if (existing && existing.updatedAt >= change.at) continue;
       map.set(key, {
@@ -82,7 +82,7 @@ export function SessionPage({ id }: { id: string }) {
     }
     for (const item of deliverables) {
       if (item.sessionID !== id) continue;
-      const key = `${item.directory.toLowerCase()}::${item.path}`;
+      const key = `${dirKey(item.directory)}::${item.path}`;
       const existing = map.get(key);
       if (!existing || item.updatedAt >= existing.updatedAt) map.set(key, item);
     }

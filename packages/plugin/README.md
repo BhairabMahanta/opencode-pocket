@@ -1,6 +1,6 @@
 # opencode-pocket
 
-The server plugin for [OpenCode Pocket](https://github.com/BhairabMahanta/opencode-pocket) — preview, download and share the files your agent creates, straight from your phone.
+The server plugin for [OpenCode Pocket](https://github.com/BhairabMahanta/opencode-pocket) — chat with your agent and preview, download and share the files it creates, straight from your Android phone. Works on Windows and Linux computers.
 
 ## What it does
 
@@ -23,7 +23,9 @@ opencode service restart
 
 The plugin defaults `pwaUrl` to the hosted Pocket app (`https://bhairabmahanta.github.io/opencode-pocket/`), so tap-to-open links work out of the box — no repo clone, no self-hosting. The `cors` line lets that hosted PWA talk to your OpenCode server (it's an origin allow-list, not auth — your server password still protects everything).
 
-Then pair your phone: run `npx opencode-pocket pair` on your computer and scan the QR code with your phone camera. It reads the server URL and password from `~/.config/opencode/service.json` and opens the hosted Pocket app with the connection form pre-filled. Point `--pwa` at your own deployment or pass `--server` to override the URL.
+Then pair your phone: run `npx opencode-pocket pair` on your computer and scan the QR code with your phone camera. It reads the server URL and password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json` (or `%APPDATA%\opencode\service.json`) — and opens the hosted Pocket app with the connection form pre-filled. Point `--pwa` at your own deployment or pass `--server` to override the URL. The same commands work in PowerShell, cmd and Linux shells.
+
+**Platforms:** Windows and Linux computers running OpenCode 2.x, with an Android phone (Chrome). iPhone/iOS is not supported.
 
 To customize options in `~/.config/opencode/opencode.jsonc`:
 
@@ -95,7 +97,7 @@ The plugin also emits `rpc.pocket.updated` events on `/api/event` so the PWA ref
 npx opencode-pocket pair
 ```
 
-Prints a QR code (and link) that opens the Pocket app with your server URL and password pre-filled. Uses the public URL reported by `/api/info`, falling back to `http://127.0.0.1:28894`; reads the password from `~/.config/opencode/service.json`. Options: `--pwa <url>`, `--server <url>`, `--remote`, `--local <url>`, `--password <pw>`, `--help`.
+Prints a QR code (and link) that opens the Pocket app with your server URL and password pre-filled. Uses the public URL reported by `/api/info`, falling back to `http://127.0.0.1:28894`; reads the password from `~/.config/opencode/service.json` (Linux, plus `$XDG_CONFIG_HOME`) or `%USERPROFILE%\.config\opencode\service.json` / `%APPDATA%\opencode\service.json` (Windows). Options: `--pwa <url>`, `--server <url>`, `--remote`, `--local <url>`, `--password <pw>`, `--help`.
 
 ## Development
 
