@@ -19,7 +19,7 @@ export default defineConfig({
       manifest: {
         name: "OpenCode Pocket",
         short_name: "Pocket",
-        description: "Chat with your OpenCode agent and get the files it creates on your Android phone: preview, share, offline copies.",
+        description: "Chat with your OpenCode agent and get the files it creates on your phone: preview, share, offline copies.",
         theme_color: "#070A14",
         background_color: "#070A14",
         display: "standalone",

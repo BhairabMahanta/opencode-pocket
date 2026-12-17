@@ -1,6 +1,6 @@
 # opencode-pocket
 
-The server plugin for [OpenCode Pocket](https://github.com/BhairabMahanta/opencode-pocket) — chat with your agent and preview, download and share the files it creates, straight from your Android phone. Works on Windows and Linux computers.
+The server plugin for [OpenCode Pocket](https://github.com/BhairabMahanta/opencode-pocket) — chat with your agent and preview, download and share the files it creates, straight from your phone. Works on Windows and Linux computers; Android is the primary phone target (iPhone/iOS is best-effort).
 
 ## What it does
 
@@ -25,7 +25,7 @@ The plugin defaults `pwaUrl` to the hosted Pocket app (`https://bhairabmahanta.g
 
 Then pair your phone: run `npx opencode-pocket pair` on your computer and scan the QR code with your phone camera. It reads the server URL and password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json` (or `%APPDATA%\opencode\service.json`) — and opens the hosted Pocket app with the connection form pre-filled. Point `--pwa` at your own deployment or pass `--server` to override the URL. The same commands work in PowerShell, cmd and Linux shells.
 
-**Platforms:** Windows and Linux computers running OpenCode 2.x, with an Android phone (Chrome). iPhone/iOS is not supported.
+**Platforms:** Windows and Linux computers running OpenCode 2.x. Phone: Android (Chrome) is the primary, well-tested target; iPhone/iOS Safari works as a best-effort PWA — iOS-specific bugs aren't actively worked on, but issues and PRs are welcome.
 
 To customize options in `~/.config/opencode/opencode.jsonc`:
 

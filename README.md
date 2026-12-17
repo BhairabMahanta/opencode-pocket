@@ -9,7 +9,7 @@
   <a href="https://bhairabmahanta.github.io/opencode-pocket/"><img alt="Live app" src="https://img.shields.io/badge/live%20app-GitHub%20Pages-2b4bff" /></a>
   <img alt="OpenCode v2" src="https://img.shields.io/badge/OpenCode-2.x-0b0f14.svg" />
   <img alt="Windows and Linux" src="https://img.shields.io/badge/computer-Windows%20%7C%20Linux-2b4bff.svg" />
-  <img alt="Android" src="https://img.shields.io/badge/phone-Android-ffb72b.svg" />
+  <img alt="Android and iOS (best-effort)" src="https://img.shields.io/badge/phone-Android%20%7C%20iOS%20(best--effort)-ffb72b.svg" />
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@ npx opencode-pocket pair
 
 Scan it with your phone camera (or open the printed link). Pocket opens in your browser with your server URL and password already filled in — tap **Connect**.
 
-**Works on:** Windows and Linux computers running OpenCode 2.x, with an **Android** phone (Chrome). The commands are identical in PowerShell, cmd and a Linux shell. **iPhone/iOS is not supported.**
+**Works on:** Windows and Linux computers running OpenCode 2.x, with an **Android** phone (Chrome — the primary, well-tested target). iPhone/iOS Safari also works as an installable PWA on a **best-effort** basis: iOS-specific bugs aren't actively worked on — if something breaks on iPhone, you're welcome to open an issue or send a PR. The commands are identical in PowerShell, cmd and a Linux shell.
 
 - **Make it an app:** Chrome menu **⋮ → Add to Home screen**.
 - **Prefer typing it in?** Open <https://bhairabmahanta.github.io/opencode-pocket/>, enter your server URL (the same one the OpenCode mobile app uses, or `http://<computer-ip>:<port>` on the same Wi-Fi) and the password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json`.
@@ -54,7 +54,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
 - 📥 **Offline copies on your phone** — saved files preview, share and download even when your computer is off.
-- ⚡ **One-tap Share** — send files to WhatsApp, Drive, Files or any app via the Android share sheet; Download works everywhere.
+- ⚡ **One-tap Share** — send files to WhatsApp, Drive, Files or any app via the Android/iOS share sheet; Download works everywhere.
 - 🔔 **Notifications** — Web Push when a prompt finishes with changed files, plus OpenCode's own push relay when available.
 - 🛡️ **Safe folders only** — never browses whole drives or system files (`C:\`, `C:\Windows\System32`, `Program Files`, `AppData`, `/`, `/etc`, `/usr`, `/home/<you>`, `~/.ssh`, `.config/opencode` are all rejected), on Windows and Linux alike.
 - 🔒 **Local-first** — files go phone ↔ your computer only. The hosted app is a static shell with no backend, no database and no credentials.
@@ -177,7 +177,7 @@ Then open <http://localhost:5173>, connect to `http://127.0.0.1:4097` with passw
 | [`scripts/pair-qr.mjs`](scripts/pair-qr.mjs) | Pairing QR CLI (bundled into the plugin as `opencode-pocket pair`). |
 | [`.github/workflows/pages.yml`](.github/workflows/pages.yml) | Builds and deploys the PWA to GitHub Pages. |
 
-Release: bump versions, `npm run build`, `npm publish -w packages/plugin --access public`, push to `main` (Pages redeploys automatically). Requirements: Node 20+, OpenCode 2.x, a Windows or Linux computer, and an Android phone with Chrome — iPhone/iOS is not supported.
+Release: bump versions, `npm run build`, `npm publish -w packages/plugin --access public`, push to `main` (Pages redeploys automatically). Requirements: Node 20+, OpenCode 2.x, a Windows or Linux computer, and a phone — Android (Chrome) is the primary target; iPhone/iOS is supported on a best-effort basis (no iOS-specific fixes promised, contributions welcome).
 
 ## License
 
