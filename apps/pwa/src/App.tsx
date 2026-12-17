@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppContext, type AppState } from "./state";
+import { AppContext, type AppState, type OfflineStorageInfo, type SavingState } from "./state";
 import { Api, fetchDeliverables, type Connection } from "./lib/api";
 import {
   applyTheme,
@@ -17,8 +17,31 @@ import { BrowsePage } from "./pages/Browse";
 import { FileViewPage } from "./pages/FileView";
 import { SessionPage } from "./pages/Session";
 import { SettingsPage } from "./pages/Settings";
+import { ChatListPage, ChatSessionPage } from "./pages/Chat";
 import { Icon, LogoMark } from "./components/Icon";
+import {
+  MAX_AUTO_BYTES,
+  clearSaved,
+  eligibleForAutoSave,
+  ensurePersisted,
+  isFreshSaved,
+  listSavedMeta,
+  loadOfflinePrefs,
+  putSaved,
+  removeSaved,
+  saveOfflinePrefs,
+  storageEstimate,
+  type OfflinePrefs,
+  type SavedMeta,
+} from "./lib/offline";
+import { cleanRelative, isSafeRoot } from "./lib/safety";
 import type { Deliverable, PocketInfo, ProjectInfo, ServerInfo } from "./lib/types";
+
+const POCKET_INFO_KEY = "opencode-pocket.pocket-info.v1";
+
+function isSafeDeliverable(item: Pick<Deliverable, "directory" | "path">): boolean {
+  return isSafeRoot(item.directory) && cleanRelative(item.path) !== null && !!item.path;
+}
 
 export default function App() {
   const [connection, setConnection] = useState<Connection | null>(() => loadConnection());
@@ -94,19 +117,39 @@ function ConnectedApp({
   const api = useMemo(() => new Api(connection), [connection.url, connection.password]);
   const route = useRoute();
 
-  const [pocket, setPocket] = useState<PocketInfo | null>(null);
+  const [pocket, setPocket] = useState<PocketInfo | null>(() => {
+    try {
+      const raw = localStorage.getItem(POCKET_INFO_KEY);
+      return raw ? (JSON.parse(raw) as PocketInfo) : null;
+    } catch {
+      return null;
+    }
+  });
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
   const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [online, setOnline] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const [toastState, setToastState] = useState<{ id: number; message: string } | null>(null);
   const [clock, setClock] = useState(() => Date.now());
+
+  const [saved, setSaved] = useState<Record<string, SavedMeta>>({});
+  const [saving, setSaving] = useState<SavingState>({ active: false, done: 0, total: 0 });
+  const [offlinePrefs, setOfflinePrefsState] = useState<OfflinePrefs>(() => loadOfflinePrefs());
+  const [storageInfo, setStorageInfo] = useState<OfflineStorageInfo>({});
+
   const loadedRef = useRef(false);
   const refreshTimer = useRef<number | undefined>(undefined);
   const refreshingRef = useRef(false);
+  const offlineRef = useRef(false);
+  const savedRef = useRef<Record<string, SavedMeta>>({});
+  const serverDeliverablesRef = useRef<Deliverable[]>([]);
+  const offlinePrefsRef = useRef(offlinePrefs);
+  const autoRunningRef = useRef(false);
+  const failuresRef = useRef<Map<string, number>>(new Map());
 
   const toast = useCallback((message: string) => {
     setToastState({ id: Date.now() + Math.random(), message });
@@ -118,41 +161,85 @@ function ConnectedApp({
     return () => window.clearTimeout(handle);
   }, [toastState]);
 
+  const refreshStorage = useCallback(async () => {
+    setStorageInfo(await storageEstimate());
+  }, []);
+
+  const applySavedMeta = useCallback((meta: SavedMeta) => {
+    const next = { ...savedRef.current, [meta.id]: meta };
+    savedRef.current = next;
+    setSaved(next);
+  }, []);
+
+  const loadSavedIntoState = useCallback(async (): Promise<Record<string, SavedMeta>> => {
+    try {
+      const list = await listSavedMeta();
+      const map: Record<string, SavedMeta> = {};
+      for (const meta of list) {
+        if (isSafeDeliverable(meta)) map[meta.id] = meta;
+      }
+      savedRef.current = map;
+      setSaved(map);
+      return map;
+    } catch {
+      return savedRef.current;
+    }
+  }, []);
+
+  // Load the on-phone library immediately so offline mode can render even if the PC is off.
+  useEffect(() => {
+    void loadSavedIntoState().then((map) => {
+      if (offlineRef.current) {
+        setDeliverables(Object.values(map).sort((a, b) => b.updatedAt - a.updatedAt));
+      }
+    });
+    void refreshStorage();
+  }, [loadSavedIntoState, refreshStorage]);
+
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
       if (refreshingRef.current && options?.silent) return;
       refreshingRef.current = true;
       if (!options?.silent) setRefreshing(true);
       try {
-        const [del, proj, pInfo] = await Promise.all([
-          fetchDeliverables(api).catch((error) => {
-            if (error?.status === 401) throw error;
-            return null;
-          }),
-          api.projects().catch(() => null),
-          api.rpc<PocketInfo>("info", {}).catch((error) => {
-            if (error?.status === 401) throw error;
-            return null;
-          }),
-        ]);
-        if (del) setDeliverables(del);
-        if (proj) setProjects(proj);
-        if (pInfo) setPocket(pInfo);
+        const [del, proj, pInfo] = await Promise.all([fetchDeliverables(api), api.projects(), api.rpc<PocketInfo>("info", {})]);
+        const safeDeliverables = del.filter(isSafeDeliverable);
+        serverDeliverablesRef.current = safeDeliverables;
+        setDeliverables(safeDeliverables);
+        setProjects(proj);
+        setPocket(pInfo);
+        try {
+          localStorage.setItem(POCKET_INFO_KEY, JSON.stringify(pInfo));
+        } catch {
+          // ignore
+        }
+        offlineRef.current = false;
+        setOffline(false);
+        setOnline(true);
         loadedRef.current = true;
         setLoaded(true);
         setFatal(null);
+        void loadSavedIntoState();
       } catch (error: any) {
         if (error?.status === 401) {
           setFatal("That password no longer works for this server (it may have changed).");
-        } else if (!loadedRef.current) {
-          setFatal(error?.message || "Couldn't reach the OpenCode server.");
+        } else {
+          // Server unreachable (PC off / no network) → offline mode from on-phone copies.
+          offlineRef.current = true;
+          setOffline(true);
+          setOnline(false);
+          const map = await loadSavedIntoState();
+          setDeliverables(Object.values(map).sort((a, b) => b.updatedAt - a.updatedAt));
+          loadedRef.current = true;
+          setLoaded(true);
+          setFatal(null);
         }
       } finally {
         refreshingRef.current = false;
         if (!options?.silent) setRefreshing(false);
       }
     },
-    [api],
+    [api, loadSavedIntoState],
   );
 
   const scheduleRefresh = useCallback(
@@ -175,16 +262,21 @@ function ConnectedApp({
     return () => window.clearInterval(tick);
   }, [api, refresh]);
 
-  // Live updates (SSE) with auto-reconnect.
+  // Live updates (SSE) with auto-reconnect. Reconnecting after offline rescans the server.
   useEffect(() => {
     const controller = new AbortController();
     let stopped = false;
     let retry: number | undefined;
 
     const connect = async () => {
+      let opened = false;
       try {
         await api.eventStream(["rpc.pocket.updated", "session.idle"], controller.signal, {
-          onOpen: () => setOnline(true),
+          onOpen: () => {
+            opened = true;
+            setOnline(true);
+            scheduleRefresh(60);
+          },
           onEvent: (event) => {
             if (event?.type === "rpc.pocket.updated") scheduleRefresh(120);
             if (event?.type === "session.idle") scheduleRefresh(700);
@@ -195,6 +287,7 @@ function ConnectedApp({
       }
       if (stopped) return;
       setOnline(false);
+      if (!opened) scheduleRefresh(60);
       retry = window.setTimeout(() => void connect(), 3000);
     };
     void connect();
@@ -219,6 +312,157 @@ function ConnectedApp({
     };
   }, [scheduleRefresh]);
 
+  // ------------------------------------------------------------- offline copies
+  const setOfflinePrefs = useCallback((prefs: OfflinePrefs) => {
+    offlinePrefsRef.current = prefs;
+    setOfflinePrefsState(prefs);
+    saveOfflinePrefs(prefs);
+  }, []);
+
+  const saveFile = useCallback(
+    async (item: Deliverable): Promise<{ ok: boolean; message?: string }> => {
+      if (offlineRef.current) return { ok: false, message: "Offline — reconnect to your computer to save files." };
+      if (!isSafeDeliverable(item)) return { ok: false, message: "That file is outside Pocket's allowed projects." };
+      try {
+        const blob = await api.readFileBlob(item.directory, item.path);
+        const meta = await putSaved(item, blob);
+        applySavedMeta(meta);
+        failuresRef.current.delete(item.id);
+        await ensurePersisted();
+        void refreshStorage();
+        return { ok: true };
+      } catch (error: any) {
+        return { ok: false, message: error?.message ?? "Could not save this file." };
+      }
+    },
+    [api, applySavedMeta, refreshStorage],
+  );
+
+  const removeSavedFile = useCallback(
+    async (id: string) => {
+      try {
+        await removeSaved(id);
+      } catch {
+        // ignore
+      }
+      const next = { ...savedRef.current };
+      delete next[id];
+      savedRef.current = next;
+      setSaved(next);
+      void refreshStorage();
+    },
+    [refreshStorage],
+  );
+
+  const clearAllSaved = useCallback(async () => {
+    try {
+      await clearSaved();
+    } catch {
+      // ignore
+    }
+    savedRef.current = {};
+    failuresRef.current.clear();
+    setSaved({});
+    void refreshStorage();
+  }, [refreshStorage]);
+
+  const saveAllNow = useCallback(async () => {
+    if (offlineRef.current) {
+      toast("Offline — reconnect to your computer to save files.");
+      return;
+    }
+    const targets = serverDeliverablesRef.current.filter(
+      (item) => isSafeDeliverable(item) && !isFreshSaved(savedRef.current[item.id], item),
+    );
+    if (targets.length === 0) {
+      toast("All files are already saved on this phone.");
+      return;
+    }
+    autoRunningRef.current = true;
+    await ensurePersisted();
+    setSaving({ active: true, done: 0, total: targets.length, current: targets[0]?.name });
+    let done = 0;
+    let okCount = 0;
+    let skipped = 0;
+    for (const item of targets) {
+      if ((item.size ?? 0) > MAX_AUTO_BYTES) {
+        skipped++;
+      } else {
+        try {
+          const blob = await api.readFileBlob(item.directory, item.path);
+          const meta = await putSaved(item, blob);
+          applySavedMeta(meta);
+          okCount++;
+        } catch {
+          // skip failed item
+        }
+      }
+      done++;
+      setSaving({ active: true, done, total: targets.length, current: item.name });
+    }
+    autoRunningRef.current = false;
+    setSaving({ active: false, done: 0, total: 0 });
+    void refreshStorage();
+    if (skipped > 0) toast(`Saved ${okCount} · skipped ${skipped} over 100 MB`);
+    else if (okCount > 0) toast(`Saved ${okCount} file${okCount === 1 ? "" : "s"} to this phone`);
+    else toast("Couldn't save files — check your connection");
+  }, [api, applySavedMeta, refreshStorage, toast]);
+
+  // Auto-save new or changed deliverables onto the phone.
+  useEffect(() => {
+    if (!loaded || offline) return;
+    if (!offlinePrefs.auto) return;
+    if (autoRunningRef.current) return;
+    const now = Date.now();
+    const savedNow = savedRef.current;
+    const failures = failuresRef.current;
+    const candidates = deliverables.filter((item) => {
+      if (!isSafeDeliverable(item)) return false;
+      if (!eligibleForAutoSave(item, offlinePrefs.scope)) return false;
+      if (isFreshSaved(savedNow[item.id], item)) return false;
+      const failedAt = failures.get(item.id);
+      if (failedAt && now - failedAt < 120_000) return false;
+      return true;
+    });
+    if (candidates.length === 0) return;
+    autoRunningRef.current = true;
+    void (async () => {
+      try {
+        await ensurePersisted();
+        setSaving({ active: true, done: 0, total: candidates.length, current: candidates[0]?.name });
+        let done = 0;
+        for (const item of candidates) {
+          if (offlineRef.current) break;
+          try {
+            const blob = await api.readFileBlob(item.directory, item.path);
+            const meta = await putSaved(item, blob);
+            applySavedMeta(meta);
+            failures.delete(item.id);
+          } catch {
+            failures.set(item.id, Date.now());
+          }
+          done++;
+          setSaving({ active: true, done, total: candidates.length, current: item.name });
+        }
+      } finally {
+        autoRunningRef.current = false;
+        setSaving({ active: false, done: 0, total: 0 });
+        void refreshStorage();
+      }
+    })();
+  }, [deliverables, offline, offlinePrefs, loaded, api, applySavedMeta, refreshStorage]);
+
+  const handleDisconnect = useCallback(() => {
+    const count = Object.keys(savedRef.current).length;
+    if (count > 0) {
+      const remove = window.confirm(
+        `Delete ${count} offline file${count === 1 ? "" : "s"} saved on this phone before disconnecting?\n\nOK = delete copies · Cancel = keep them`,
+      );
+      if (remove) void clearAllSaved();
+    }
+    onDisconnect();
+  }, [clearAllSaved, onDisconnect]);
+
   const ctx: AppState = {
     api,
     connection,
@@ -227,15 +471,26 @@ function ConnectedApp({
     deliverables,
     projects,
     online,
+    offline,
     loaded,
     refreshing,
     refresh,
     toast,
-    disconnect: onDisconnect,
+    disconnect: handleDisconnect,
     updateConnection: onUpdateConnection,
     theme,
     setTheme,
     clock,
+    saved,
+    saving,
+    offlinePrefs,
+    setOfflinePrefs,
+    saveFile,
+    removeSavedFile,
+    clearAllSaved,
+    saveAllNow,
+    storageInfo,
+    refreshStorage,
   };
 
   return (
@@ -284,6 +539,10 @@ function Routed({ route }: { route: Route }) {
       return <BrowsePage key={`${route.dir ?? ""}|${route.path ?? ""}`} dir={route.dir} path={route.path} />;
     case "settings":
       return <SettingsPage />;
+    case "chat":
+      return <ChatListPage />;
+    case "chatSession":
+      return <ChatSessionPage key={route.id} id={route.id} />;
     default:
       return <HomePage />;
   }

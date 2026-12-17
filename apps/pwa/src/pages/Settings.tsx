@@ -5,13 +5,35 @@ import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
 import { Api, normalizeServerUrl, type Connection } from "../lib/api";
 import { disablePush, enablePush, getPushStatus, type PushStatus } from "../lib/push";
+import { formatBytes } from "../lib/kinds";
 import type { ThemeChoice } from "../lib/connection";
 
 export const REPO_URL = "https://github.com/BhairabMahanta/opencode-pocket";
 
 export function SettingsPage() {
   const app = useApp();
-  const { api, connection, pocket, serverInfo, theme, setTheme, updateConnection, disconnect, toast, refresh } = app;
+  const {
+    api,
+    connection,
+    pocket,
+    serverInfo,
+    theme,
+    setTheme,
+    updateConnection,
+    disconnect,
+    toast,
+    refresh,
+    offline,
+    saved,
+    saving,
+    offlinePrefs,
+    setOfflinePrefs,
+    saveAllNow,
+    clearAllSaved,
+    storageInfo,
+  } = app;
+  const savedList = Object.values(saved);
+  const savedBytes = savedList.reduce((sum, item) => sum + (item.savedSize || 0), 0);
   const [push, setPush] = useState<PushStatus | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
@@ -64,6 +86,10 @@ export function SettingsPage() {
   }
 
   async function onTestPush() {
+    if (offline) {
+      toast("Offline — reconnect to your computer to send a test.");
+      return;
+    }
     setTestBusy(true);
     try {
       const result = await api.rpc<{ ok: boolean; webSent: number; webFailed: number; native: boolean; errors?: string[] }>(
@@ -113,6 +139,13 @@ export function SettingsPage() {
     disconnect();
   }
 
+  async function onClearSaved() {
+    if (savedList.length === 0) return;
+    if (!window.confirm(`Delete all ${savedList.length} saved cop${savedList.length === 1 ? "y" : "ies"} from this phone?`)) return;
+    await clearAllSaved();
+    toast("Deleted saved copies from this phone");
+  }
+
   const pushGranted = push?.permission === "granted";
   const pushReady = !!push?.supported && !!pocket?.webPush;
 
@@ -137,10 +170,12 @@ export function SettingsPage() {
             <div className="panel-main">
               <div className="panel-title">{connection.url.replace(/^https?:\/\//, "")}</div>
               <div className="panel-sub">
-                {serverInfo?.version ? `OpenCode v${serverInfo.version}` : "OpenCode server"} · password saved on this device
+                {offline
+                  ? "Offline — showing files saved on this phone"
+                  : `${serverInfo?.version ? `OpenCode v${serverInfo.version}` : "OpenCode server"} · password saved on this device`}
               </div>
             </div>
-            <span className="badge badge-ok">Connected</span>
+            <span className={`badge ${offline ? "" : "badge-ok"}`}>{offline ? "Offline" : "Connected"}</span>
           </div>
           <div className="panel-actions">
             <button
@@ -159,6 +194,86 @@ export function SettingsPage() {
               <Icon name="logOut" size={16} />
               Disconnect
             </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <h2 className="section-title">Offline copies</h2>
+        <div className="panel">
+          <div className="panel-row">
+            <span className="panel-icon">
+              <Icon name="download" size={20} />
+            </span>
+            <div className="panel-main">
+              <div className="panel-title">Keep files on this phone</div>
+              <div className="panel-sub">Saved copies preview and share even when your computer is off.</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={offlinePrefs.auto}
+              aria-label="Auto-save files to this phone"
+              className={`switch${offlinePrefs.auto ? " on" : ""}`}
+              onClick={() => setOfflinePrefs({ ...offlinePrefs, auto: !offlinePrefs.auto })}
+            >
+              <span className="switch-knob" />
+            </button>
+          </div>
+          <div className="scope-row">
+            <span className="scope-label">Auto-save scope</span>
+            <div className="segmented small" role="tablist" aria-label="Auto-save scope">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={offlinePrefs.scope === "docs"}
+                className={`segmented-btn${offlinePrefs.scope === "docs" ? " active" : ""}`}
+                onClick={() => setOfflinePrefs({ ...offlinePrefs, scope: "docs" })}
+              >
+                Docs &amp; media
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={offlinePrefs.scope === "all"}
+                className={`segmented-btn${offlinePrefs.scope === "all" ? " active" : ""}`}
+                onClick={() => setOfflinePrefs({ ...offlinePrefs, scope: "all" })}
+              >
+                Everything
+              </button>
+            </div>
+          </div>
+          {saving.active && (
+            <div className="saving-line" role="status">
+              <span className="spinner" />
+              <span>
+                Saving {Math.min(saving.done + 1, saving.total)} of {saving.total}
+                {saving.current ? ` · ${saving.current}` : ""}
+              </span>
+            </div>
+          )}
+          <div className="storage-line">
+            <span>
+              <strong>{savedList.length}</strong> file{savedList.length === 1 ? "" : "s"} · {formatBytes(savedBytes)} stored
+              {storageInfo.quota ? ` · ${formatBytes(storageInfo.quota)} available` : ""}
+            </span>
+            {storageInfo.persisted && <span className="badge badge-ok">Persistent</span>}
+          </div>
+          <div className="panel-actions">
+            <button type="button" className="btn btn-secondary btn-small" disabled={offline || saving.active} onClick={() => void saveAllNow()}>
+              <Icon name="checkCircle" size={16} />
+              Save all now
+            </button>
+            {savedList.length > 0 && (
+              <button type="button" className="btn btn-ghost btn-small danger-text" disabled={saving.active} onClick={() => void onClearSaved()}>
+                Clear saved copies
+              </button>
+            )}
+          </div>
+          <div className="panel-note">
+            Copies live only in this app's storage on this phone — never on GitHub Pages or in any cloud. Auto-save brings over
+            Shared files plus docs &amp; media; pick <strong>Everything</strong> to include code files too (100 MB per-file cap).
+            {offline && " You're offline right now — reconnect to your computer to fetch more."}
           </div>
         </div>
       </section>
@@ -191,7 +306,7 @@ export function SettingsPage() {
           </div>
           <div className="panel-actions">
             {push?.supported && !push.subscribed && (
-              <button type="button" className="btn btn-primary btn-small" disabled={pushBusy || !pushReady} onClick={() => void onEnablePush()}>
+              <button type="button" className="btn btn-primary btn-small" disabled={pushBusy || !pushReady || offline} onClick={() => void onEnablePush()}>
                 {pushBusy ? <span className="spinner spinner-light" /> : <Icon name="bell" size={16} />}
                 Enable notifications
               </button>

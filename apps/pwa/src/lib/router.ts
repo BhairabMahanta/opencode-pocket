@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 export type Route =
   | { name: "home" }
+  | { name: "chat" }
+  | { name: "chatSession"; id: string }
   | { name: "connect"; url?: string; password?: string }
   | { name: "browse"; dir?: string; path?: string }
   | { name: "file"; dir?: string; path: string; session?: string }
@@ -16,6 +18,11 @@ export function parseHash(hash: string): Route {
 
   if (clean === "/" || clean === "") return { name: "home" };
   if (clean === "/settings") return { name: "settings" };
+  if (clean === "/chat") return { name: "chat" };
+  if (clean.startsWith("/chat/")) {
+    const id = decodeURIComponent(clean.slice("/chat/".length));
+    if (id) return { name: "chatSession", id };
+  }
   if (clean === "/connect") {
     return {
       name: "connect",
@@ -49,6 +56,10 @@ export function routeHash(route: Route): string {
       return "#/";
     case "settings":
       return "#/settings";
+    case "chat":
+      return "#/chat";
+    case "chatSession":
+      return `#/chat/${encodeURIComponent(route.id)}`;
     case "connect": {
       const q = new URLSearchParams();
       if (route.url) q.set("url", route.url);

@@ -4,10 +4,10 @@ import { navigate } from "../lib/router";
 import { hostOf } from "../lib/kinds";
 import { Icon, LogoMark, type IconName } from "./Icon";
 
-export type Tab = "files" | "browse" | "settings";
+export type Tab = "chat" | "files" | "browse" | "settings";
 
 export function Shell({ active, children }: { active: Tab; children: ReactNode }) {
-  const { connection, online, refreshing, refresh } = useApp();
+  const { connection, online, offline, refreshing, refresh } = useApp();
   return (
     <div className="app">
       <div className="airmail-rail" aria-hidden="true" />
@@ -20,9 +20,12 @@ export function Shell({ active, children }: { active: Tab; children: ReactNode }
           </span>
         </button>
         <div className="topbar-actions">
-          <span className={`live-pill${online ? " online" : ""}`} title={online ? "Live updates on" : "Reconnecting…"}>
+          <span
+            className={`live-pill${offline ? " offline" : online ? " online" : ""}`}
+            title={offline ? "Offline — showing files saved on this phone" : online ? "Live updates on" : "Reconnecting…"}
+          >
             <span className="live-dot" />
-            {online ? "live" : "linking"}
+            {offline ? "offline" : online ? "live" : "linking"}
           </span>
           <button
             type="button"
@@ -34,8 +37,15 @@ export function Shell({ active, children }: { active: Tab; children: ReactNode }
           </button>
         </div>
       </header>
+      {offline && (
+        <div className="offline-strip" role="status">
+          <Icon name="wifiOff" size={15} />
+          Offline — files saved on this phone still open, preview and share
+        </div>
+      )}
       <main className="page">{children}</main>
       <nav className="bottom-nav" aria-label="Main">
+        <NavButton tab="chat" icon="chat" label="Chat" active={active === "chat"} onClick={() => navigate({ name: "chat" })} />
         <NavButton tab="files" icon="inbox" label="Files" active={active === "files"} onClick={() => navigate({ name: "home" })} />
         <NavButton tab="browse" icon="folder" label="Browse" active={active === "browse"} onClick={() => navigate({ name: "browse" })} />
         <NavButton
@@ -64,7 +74,7 @@ function NavButton({
 }) {
   return (
     <button type="button" className={`nav-btn${active ? " active" : ""}`} onClick={onClick} aria-current={active ? "page" : undefined}>
-      <Icon name={icon} size={21} strokeWidth={active ? 2.2 : 1.9} />
+      <Icon name={icon} size={20} strokeWidth={active ? 2.2 : 1.9} />
       <span>{label}</span>
     </button>
   );

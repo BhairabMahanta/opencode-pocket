@@ -9,7 +9,7 @@ export interface KindMeta {
 
 export const KIND_META: Record<FileKind, KindMeta> = {
   pdf: { label: "PDF", color: "#FF6B6B", soft: "rgba(255,107,107,0.16)", glyph: "PDF" },
-  doc: { label: "Document", color: "#6E9BFF", soft: "rgba(110,155,255,0.16)", glyph: "DOC" },
+  doc: { label: "Document", color: "#7EA2FF", soft: "rgba(126,162,255,0.16)", glyph: "DOC" },
   sheet: { label: "Spreadsheet", color: "#3ED9A0", soft: "rgba(62,217,160,0.16)", glyph: "XLS" },
   slides: { label: "Slides", color: "#FFB84D", soft: "rgba(255,184,77,0.16)", glyph: "PPT" },
   image: { label: "Image", color: "#C59BFF", soft: "rgba(197,155,255,0.16)", glyph: "IMG" },
@@ -18,7 +18,7 @@ export const KIND_META: Record<FileKind, KindMeta> = {
   archive: { label: "Archive", color: "#F2D05C", soft: "rgba(242,208,92,0.16)", glyph: "ZIP" },
   html: { label: "Web page", color: "#8AB6FF", soft: "rgba(138,182,255,0.16)", glyph: "WEB" },
   text: { label: "Text", color: "#B7C3DC", soft: "rgba(183,195,220,0.16)", glyph: "TXT" },
-  code: { label: "Code", color: "#A5E86B", soft: "rgba(165,232,107,0.16)", glyph: "CODE" },
+  code: { label: "Code", color: "#8FD6FF", soft: "rgba(143,214,255,0.16)", glyph: "CODE" },
   other: { label: "File", color: "#9FAECB", soft: "rgba(159,174,203,0.16)", glyph: "FILE" },
 };
 

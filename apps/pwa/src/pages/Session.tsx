@@ -9,7 +9,7 @@ import { goBack } from "../lib/router";
 import type { ChangeRecord, Deliverable, SessionInfo } from "../lib/types";
 
 export function SessionPage({ id }: { id: string }) {
-  const { api, deliverables, refresh } = useApp();
+  const { api, deliverables, refresh, offline } = useApp();
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [changes, setChanges] = useState<ChangeRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +18,28 @@ export function SessionPage({ id }: { id: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    if (offline) {
+      const savedItems = deliverables.filter((item) => item.sessionID === id);
+      setSession({
+        id,
+        title: savedItems[0]?.sessionTitle,
+        location: { directory: savedItems[0]?.directory },
+      });
+      setChanges(
+        savedItems.map((item) => ({
+          id: item.id,
+          path: item.path,
+          directory: item.directory,
+          name: item.name,
+          kind: item.kind,
+          sessionID: id,
+          origin: item.origin,
+          at: item.updatedAt,
+        })),
+      );
+      setLoading(false);
+      return;
+    }
     try {
       const [info, records] = await Promise.all([api.session(id), fetchChanges(api, id)]);
       setSession(info);
@@ -27,7 +49,7 @@ export function SessionPage({ id }: { id: string }) {
       setError(err?.message ?? "Could not load this session");
       setLoading(false);
     }
-  }, [api, id]);
+  }, [api, id, offline, deliverables]);
 
   useEffect(() => {
     void load();

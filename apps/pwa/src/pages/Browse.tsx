@@ -13,6 +13,34 @@ function projectName(directory: string): string {
 }
 
 export function BrowsePage({ dir, path }: { dir?: string; path?: string }) {
+  const { offline } = useApp();
+  if (offline) {
+    return (
+      <Shell active="browse">
+        <div className="masthead">
+          <div className="masthead-row">
+            <h1 className="masthead-title">Browse</h1>
+          </div>
+          <p className="masthead-sub">
+            Live project browsing <em>needs your computer.</em>
+          </p>
+        </div>
+        <EmptyState
+          icon="wifiOff"
+          title="You're offline"
+          action={
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "home" })}>
+              <Icon name="inbox" size={18} />
+              Open saved files
+            </button>
+          }
+        >
+          Your computer isn't reachable right now. Files saved on this phone are still available under Files — reconnect to
+          browse entire projects.
+        </EmptyState>
+      </Shell>
+    );
+  }
   if (!dir) return <ProjectPicker />;
   return <FolderView dir={dir} path={path ?? ""} />;
 }

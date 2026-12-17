@@ -6,6 +6,7 @@ import { Sheet, SheetAction } from "../components/Sheet";
 import { KIND_META, baseName, formatBytes, formatDateTime, kindOfName, parentDir, timeAgo, toPosix } from "../lib/kinds";
 import { goBack, navigate } from "../lib/router";
 import { copyText, downloadBlob, shareBlob } from "../lib/share";
+import { getSavedBlob, isFreshSaved } from "../lib/offline";
 import type { Api } from "../lib/api";
 import type { Deliverable } from "../lib/types";
 
@@ -18,9 +19,10 @@ async function resolveDirectory(
   params: { dir?: string; path: string; session?: string },
   candidates: Deliverable[],
   projectDirs: string[],
+  offline: boolean,
 ): Promise<string | null> {
   if (params.dir) return params.dir;
-  if (params.session) {
+  if (params.session && !offline) {
     try {
       const info = await api.session(params.session);
       const loc = info?.location?.directory;
@@ -29,18 +31,24 @@ async function resolveDirectory(
       // fall through
     }
   }
-  const matches = candidates.filter((item) => item.directory && item.path === params.path);
+  let matches = candidates.filter((item) => item.directory && item.path === params.path);
+  if (params.session) {
+    const sameSession = matches.filter((item) => item.sessionID === params.session);
+    if (sameSession.length > 0) matches = sameSession;
+  }
   const unique = [...new Set(matches.map((item) => item.directory.toLowerCase()))];
   if (unique.length === 1 && matches[0]) return matches[0].directory;
-  const matchingProjects = projectDirs.filter((dir) => matches.some((m) => m.directory === dir));
-  if (matchingProjects.length === 1) return matchingProjects[0];
-  if (new Set(projectDirs.map((d) => d.toLowerCase())).size === 1 && projectDirs[0]) return projectDirs[0];
+  if (!offline) {
+    const matchingProjects = projectDirs.filter((dir) => matches.some((m) => m.directory === dir));
+    if (matchingProjects.length === 1) return matchingProjects[0];
+    if (new Set(projectDirs.map((d) => d.toLowerCase())).size === 1 && projectDirs[0]) return projectDirs[0];
+  }
   return null;
 }
 
 export function FileViewPage({ dir, path, session }: { dir?: string; path: string; session?: string }) {
   const app = useApp();
-  const { api, deliverables, projects, refresh, toast } = app;
+  const { api, deliverables, projects, refresh, toast, offline, saved, saveFile, removeSavedFile } = app;
 
   const [resolvedDir, setResolvedDir] = useState<string | null>(dir ?? null);
   const [resolving, setResolving] = useState(!dir);
@@ -50,7 +58,7 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [busy, setBusy] = useState<"share" | "download" | null>(null);
+  const [busy, setBusy] = useState<"share" | "download" | "save" | null>(null);
   const [removedId, setRemovedId] = useState<string | null>(null);
 
   const name = baseName(path);
@@ -67,13 +75,17 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
     let cancelled = false;
     setResolving(true);
     setResolveError(null);
-    resolveDirectory(api, { dir, path, session }, deliverables, projectDirs)
+    resolveDirectory(api, { dir, path, session }, deliverables, projectDirs, offline)
       .then((result) => {
         if (cancelled) return;
         if (result) {
           setResolvedDir(result);
         } else {
-          setResolveError("Couldn't tell which project this file belongs to. Open it from Files or Browse instead.");
+          setResolveError(
+            offline
+              ? "Couldn't find this file in the copies saved on this phone. Open it from Files instead."
+              : "Couldn't tell which project this file belongs to. Open it from Files or Browse instead.",
+          );
         }
         setResolving(false);
       })
@@ -85,7 +97,7 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
     return () => {
       cancelled = true;
     };
-  }, [api, dir, path, session, deliverables, projectDirs]);
+  }, [api, dir, path, session, deliverables, projectDirs, offline]);
 
   const deliverable = useMemo(() => {
     if (!resolvedDir) return undefined;
@@ -93,9 +105,12 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
     return deliverables.find((item) => toPosix(item.directory).toLowerCase() === targetDir && item.path === path);
   }, [deliverables, resolvedDir, path]);
 
+  const localSaved = deliverable ? saved[deliverable.id] : undefined;
+  const isSaved = !!localSaved;
   const removed = !!deliverable && removedId === deliverable.id;
   const sessionID = deliverable?.sessionID ?? session;
   const sessionTitle = deliverable?.sessionTitle;
+  const freshLocal = !!(deliverable && localSaved && isFreshSaved(localSaved, deliverable));
 
   const loadBlob = useCallback(() => {
     if (!resolvedDir) return;
@@ -103,24 +118,50 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
     setLoading(true);
     setLoadError(null);
     setBlob(null);
-    api
-      .readFileBlob(resolvedDir, path, controller.signal)
-      .then((result) => {
+    void (async () => {
+      try {
+        if (offline || freshLocal) {
+          const local = deliverable ? await getSavedBlob(deliverable.id) : null;
+          if (controller.signal.aborted) return;
+          if (local) {
+            setBlob(local);
+            setLoading(false);
+            return;
+          }
+          if (offline) {
+            setLoadError("Not saved on this phone yet — reconnect to your computer to view or save it.");
+            setLoading(false);
+            return;
+          }
+        }
+        const remote = await api.readFileBlob(resolvedDir, path, controller.signal);
         if (controller.signal.aborted) return;
-        setBlob(result);
+        setBlob(remote);
         setLoading(false);
-      })
-      .catch((error: any) => {
+      } catch (error: any) {
         if (error?.name === "AbortError" || controller.signal.aborted) return;
+        if (deliverable) {
+          try {
+            const local = await getSavedBlob(deliverable.id);
+            if (local && !controller.signal.aborted) {
+              setBlob(local);
+              setLoading(false);
+              return;
+            }
+          } catch {
+            // fall through to error
+          }
+        }
         setLoadError(
           error?.status === 404
             ? "This file no longer exists on the computer (it may have been moved or deleted)."
             : error?.message || "Could not load this file.",
         );
         setLoading(false);
-      });
+      }
+    })();
     return () => controller.abort();
-  }, [api, resolvedDir, path]);
+  }, [api, resolvedDir, path, offline, freshLocal, deliverable, reloadKey]);
 
   useEffect(() => {
     if (!resolvedDir) return;
@@ -148,6 +189,22 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
     if (!blob) return;
     downloadBlob(blob, name);
     toast("Download started");
+  }
+
+  async function onSaveToPhone() {
+    if (!deliverable || busy) return;
+    setBusy("save");
+    const result = await saveFile(deliverable);
+    toast(result.ok ? "Saved on this phone" : result.message ?? "Couldn't save this file");
+    setBusy(null);
+    setSheetOpen(false);
+  }
+
+  async function onRemoveFromPhone() {
+    if (!deliverable) return;
+    await removeSavedFile(deliverable.id);
+    toast("Copy removed from this phone");
+    setSheetOpen(false);
   }
 
   async function onCopyPath() {
@@ -200,6 +257,12 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
 
         <div className="detail-meta-row">
           {deliverable && !removed && <span className="badge badge-accent">Shared</span>}
+          {isSaved && (
+            <span className="badge badge-saved">
+              <Icon name="check" size={10} strokeWidth={2.6} />
+              Saved on phone
+            </span>
+          )}
           <span className="badge">{meta.label}</span>
           {size !== undefined && <span className="meta-chip">{formatBytes(size)}</span>}
           {deliverable?.updatedAt && <span className="meta-chip">{timeAgo(deliverable.updatedAt)}</span>}
@@ -225,16 +288,18 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
           ) : loading ? (
             <div className="preview-loading">
               <div className="spinner" />
-              <span>Loading file…</span>
+              <span>{offline ? "Opening saved copy…" : "Loading file…"}</span>
             </div>
           ) : loadError ? (
             <div className="preview-fallback">
               <Icon name="info" size={22} />
               <div>{loadError}</div>
-              <button type="button" className="btn btn-secondary btn-small" onClick={() => setReloadKey((value) => value + 1)}>
-                <Icon name="refresh" size={16} />
-                Retry
-              </button>
+              {!offline && (
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => setReloadKey((value) => value + 1)}>
+                  <Icon name="refresh" size={16} />
+                  Retry
+                </button>
+              )}
             </div>
           ) : blob ? (
             <Preview kind={kind} name={name} blob={blob} />
@@ -272,8 +337,27 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
           }}
         />
         <SheetAction icon="download" label="Download" hint="Save this file on your phone" onClick={() => { setSheetOpen(false); onDownload(); }} />
+        {deliverable && !offline && !isSaved && (
+          <SheetAction
+            icon="inbox"
+            label="Save to this phone"
+            hint="Opens even when your computer is off"
+            onClick={() => void onSaveToPhone()}
+          />
+        )}
+        {deliverable && isSaved && (
+          <SheetAction
+            icon="trash"
+            label="Remove copy from this phone"
+            hint="The original stays on your computer"
+            danger
+            onClick={() => void onRemoveFromPhone()}
+          />
+        )}
         <SheetAction icon="copy" label="Copy full path" hint={resolvedDir ? `${resolvedDir}/${path}` : path} onClick={() => void onCopyPath()} />
-        <SheetAction icon="refresh" label="Reload file" onClick={() => { setSheetOpen(false); setReloadKey((value) => value + 1); }} />
+        {!offline && (
+          <SheetAction icon="refresh" label="Reload file" onClick={() => { setSheetOpen(false); setReloadKey((value) => value + 1); }} />
+        )}
         {sessionID && (
           <SheetAction
             icon="inbox"
@@ -285,7 +369,7 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
             }}
           />
         )}
-        {deliverable && !removed && (
+        {deliverable && !removed && !offline && (
           <SheetAction icon="trash" label="Remove from Pocket" hint="Hides it from your list; the file stays on your computer" danger onClick={() => void onRemove()} />
         )}
       </Sheet>

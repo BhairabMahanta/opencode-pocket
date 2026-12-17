@@ -1,4 +1,15 @@
-import type { ChangeRecord, Deliverable, FsEntry, PocketInfo, ProjectInfo, ServerInfo, SessionInfo } from "./types";
+import type {
+  ChangeRecord,
+  ChatMessage,
+  Deliverable,
+  FsEntry,
+  PermissionRequest,
+  PocketInfo,
+  ProjectInfo,
+  ServerInfo,
+  SessionInfo,
+} from "./types";
+import { cleanRelative, isSafeRoot } from "./safety";
 
 export interface Connection {
   url: string;
@@ -121,11 +132,15 @@ export class Api {
 
   async projects(): Promise<ProjectInfo[]> {
     const data = await this.request<ProjectInfo[] | { data: ProjectInfo[] }>("/api/project");
-    return Array.isArray(data) ? data : data?.data ?? [];
+    const list = Array.isArray(data) ? data : data?.data ?? [];
+    // Pocket refuses drive roots, system folders, the home folder and OpenCode's own config.
+    return list.filter((project) => isSafeRoot(project.canonical));
   }
 
-  async sessions(limit = 30): Promise<SessionInfo[]> {
-    const data = await this.request<{ data?: SessionInfo[] }>("/api/session", { params: { limit: String(limit) } });
+  async sessions(limit = 30, search?: string): Promise<SessionInfo[]> {
+    const data = await this.request<{ data?: SessionInfo[] }>("/api/session", {
+      params: { limit: String(limit), search: search?.trim() || undefined },
+    });
     return data?.data ?? [];
   }
 
@@ -134,14 +149,71 @@ export class Api {
     return (data as any)?.data ?? (data as SessionInfo);
   }
 
+  async createSession(directory: string, title?: string): Promise<SessionInfo> {
+    if (!isSafeRoot(directory)) {
+      throw new ApiError(403, "Pocket can only start chats in a normal project folder, not a drive or system folder.");
+    }
+    const data = await this.request<{ data: SessionInfo }>("/api/session", {
+      method: "POST",
+      body: { title: title?.trim() || undefined, location: { directory } },
+    });
+    return (data as any)?.data ?? (data as unknown as SessionInfo);
+  }
+
+  async messages(
+    sessionID: string,
+    options: { limit?: number; order?: "asc" | "desc"; cursor?: string } = {},
+  ): Promise<{ data: ChatMessage[]; cursor?: { previous?: string | null; next?: string | null } }> {
+    const data = await this.request<{ data?: ChatMessage[]; cursor?: { previous?: string | null; next?: string | null } }>(
+      `/api/session/${encodeURIComponent(sessionID)}/message`,
+      {
+        params: {
+          limit: String(options.limit ?? 100),
+          order: options.order ?? "desc",
+          cursor: options.cursor || undefined,
+        },
+      },
+    );
+    return { data: data?.data ?? [], cursor: data?.cursor };
+  }
+
+  async prompt(sessionID: string, text: string, delivery?: "steer" | "queue"): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/prompt`, {
+      method: "POST",
+      body: { text, delivery: delivery ?? undefined },
+    });
+  }
+
+  async interrupt(sessionID: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/interrupt`, { method: "POST" });
+  }
+
+  async sessionPermissions(sessionID: string): Promise<PermissionRequest[]> {
+    const data = await this.request<{ data?: PermissionRequest[] }>(
+      `/api/session/${encodeURIComponent(sessionID)}/permission`,
+    );
+    return data?.data ?? [];
+  }
+
+  async replyPermission(sessionID: string, requestID: string, decision: "once" | "always" | "reject"): Promise<void> {
+    await this.request(
+      `/api/session/${encodeURIComponent(sessionID)}/permission/${encodeURIComponent(requestID)}/reply`,
+      { method: "POST", body: { decision } },
+    );
+  }
+
   async fsList(directory: string, path?: string): Promise<FsEntry[]> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const rel = cleanRelative(path ?? "");
+    if (rel === null) throw new ApiError(400, "That path is not allowed.");
     const data = await this.request<{ data?: any[] }>("/api/fs/list", {
-      params: { "location[directory]": directory, path: path || undefined },
+      params: { "location[directory]": directory, path: rel || undefined },
     });
     return (data?.data ?? []).map(normalizeEntry);
   }
 
   async fsFind(directory: string, query: string, limit = 80): Promise<FsEntry[]> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
     const data = await this.request<{ data?: any[] }>("/api/fs/find", {
       params: { "location[directory]": directory, query, limit: String(limit) },
     });
@@ -149,7 +221,10 @@ export class Api {
   }
 
   async fileResponse(directory: string, relPath: string, options: { signal?: AbortSignal; range?: string } = {}): Promise<Response> {
-    const encoded = relPath
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const cleaned = cleanRelative(relPath);
+    if (!cleaned) throw new ApiError(400, "That path is not allowed.");
+    const encoded = cleaned
       .split("/")
       .filter((s) => s.length > 0)
       .map((s) => encodeURIComponent(s))
@@ -218,10 +293,12 @@ export class Api {
     signal: AbortSignal,
     handlers: { onEvent: (event: any) => void; onOpen?: () => void },
   ): Promise<void> {
-    const url = this.buildUrl("/api/event", types.length ? { types: types.join(",") } : undefined);
+    const url = new URL(this.buildUrl("/api/event"));
+    // The server expects repeated `types` params (form-exploded array); a comma-joined value is rejected.
+    for (const type of types) url.searchParams.append("types", type);
     let response: Response;
     try {
-      response = await fetch(url, {
+      response = await fetch(url.toString(), {
         headers: { Accept: "text/event-stream", Authorization: this.authHeader },
         signal,
       });

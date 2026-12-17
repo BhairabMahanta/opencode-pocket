@@ -23,12 +23,14 @@ export function FileTile({ kind, size = 46 }: { kind: Deliverable["kind"]; size?
 }
 
 export function FileCard({ item, showSession = true }: { item: Deliverable; showSession?: boolean }) {
-  const { clock } = useApp();
+  const { clock, saved, saving } = useApp();
   void clock;
   const title = item.title || item.name;
   const meta = KIND_META[item.kind] ?? KIND_META.other;
   const subtitleIsSession = item.path === item.name && !!item.sessionTitle;
   const subtitle = item.path !== item.name ? item.path : item.sessionTitle || meta.label;
+  const isSaved = !!saved[item.id];
+  const isSavingThis = saving.active && saving.current === item.name;
   return (
     <button
       type="button"
@@ -45,6 +47,13 @@ export function FileCard({ item, showSession = true }: { item: Deliverable; show
         </div>
         <div className="file-card-meta">
           {item.origin === "agent" && <span className="badge badge-accent">Shared</span>}
+          {isSaved && (
+            <span className="badge badge-saved">
+              <Icon name="check" size={10} strokeWidth={2.6} />
+              Saved
+            </span>
+          )}
+          {!isSaved && isSavingThis && <span className="badge badge-saving">Saving…</span>}
           {showSession && item.sessionTitle && !subtitleIsSession && (
             <span className="truncate meta-chip">{item.sessionTitle}</span>
           )}

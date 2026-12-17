@@ -1,7 +1,21 @@
 import { createContext, useContext } from "react";
 import type { Api, Connection } from "./lib/api";
 import type { ThemeChoice } from "./lib/connection";
+import type { OfflinePrefs, SavedMeta } from "./lib/offline";
 import type { Deliverable, PocketInfo, ProjectInfo, ServerInfo } from "./lib/types";
+
+export interface SavingState {
+  active: boolean;
+  done: number;
+  total: number;
+  current?: string;
+}
+
+export interface OfflineStorageInfo {
+  usage?: number;
+  quota?: number;
+  persisted?: boolean;
+}
 
 export interface AppState {
   api: Api;
@@ -11,6 +25,7 @@ export interface AppState {
   deliverables: Deliverable[];
   projects: ProjectInfo[];
   online: boolean;
+  offline: boolean;
   loaded: boolean;
   refreshing: boolean;
   refresh: (options?: { silent?: boolean }) => Promise<void>;
@@ -20,6 +35,17 @@ export interface AppState {
   theme: ThemeChoice;
   setTheme: (theme: ThemeChoice) => void;
   clock: number;
+  /** Files copied onto this phone, keyed by deliverable id. */
+  saved: Record<string, SavedMeta>;
+  saving: SavingState;
+  offlinePrefs: OfflinePrefs;
+  setOfflinePrefs: (prefs: OfflinePrefs) => void;
+  saveFile: (item: Deliverable) => Promise<{ ok: boolean; message?: string }>;
+  removeSavedFile: (id: string) => Promise<void>;
+  clearAllSaved: () => Promise<void>;
+  saveAllNow: () => Promise<void>;
+  storageInfo: OfflineStorageInfo;
+  refreshStorage: () => Promise<void>;
 }
 
 export const AppContext = createContext<AppState | null>(null);

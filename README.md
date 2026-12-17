@@ -11,16 +11,20 @@
 </p>
 
 - 📄 **Deliverables land in your pocket** — any file your agent creates or edits in a session is collected automatically. No git required.
-- 🔗 **Tap-to-open links in chat** — a `pocket_share` tool lets the agent mark deliverables and drop links straight into the conversation, in the official OpenCode app or any other client.
-- 📱 **A real phone app (PWA)** — installable from your browser, no store, no account. A gallery of everything your agent made, a full project browser, and previews for PDF, Word, Excel, images, video, audio, Markdown, HTML and code.
+- 💬 **Chat built in** — prompt your agent, watch replies stream in, see tool activity and approve permissions, right inside Pocket. No app switching.
+- 📥 **Offline copies on your phone** — keep saved copies of your files so they open, preview and share even after you close your PC.
+- 🔗 **Tap-to-open links in chat** — a `pocket_share` tool lets the agent mark deliverables and drop links straight into the conversation, in the official OpenCode app, Pocket's own chat, or any other client.
+- 📱 **A real phone app (PWA)** — installable from your browser, no store, no account. Files manifest, full project browser, and previews for PDF, Word, Excel, images, video, audio, Markdown, HTML and code.
 - ⚡ **One-tap Share** — send files to WhatsApp, Drive, Files, or any app using the Android/iOS share sheet. Download works everywhere.
 - 🔔 **Notifications** — get pinged when a prompt finishes with files changed, over Web Push to the Pocket app and (optionally) through OpenCode's own phone push relay.
+- 🛡️ **Locked to normal project folders** — drive roots, `C:\Windows\System32`, Program Files, AppData, your home folder and OpenCode's own config are rejected; Pocket never browses entire drives.
 - 🖥️ **Local-first and self-hosted** — files never touch a third-party cloud. The PWA is static and hostable anywhere (GitHub Pages, Cloudflare Pages, your own VPS); the plugin runs inside your OpenCode server and serves files through it.
 
 <p align="center">
-  <img src="docs/screenshots/files-dark.png" width="250" alt="Files manifest in dark mode" />
-  <img src="docs/screenshots/pdf-preview.png" width="250" alt="PDF preview with Share button" />
-  <img src="docs/screenshots/connect.png" width="250" alt="Connect screen" />
+  <img src="docs/screenshots/files-dark.png" width="190" alt="Files manifest in dark mode" />
+  <img src="docs/screenshots/chat.png" width="190" alt="Chat with the agent inside Pocket" />
+  <img src="docs/screenshots/pdf-preview.png" width="190" alt="Saved PDF previewed offline with Share button" />
+  <img src="docs/screenshots/connect.png" width="190" alt="Connect screen" />
 </p>
 
 ---
@@ -39,10 +43,10 @@
                            │  your OpenCode URL (LAN or OpenTunnel)
               ┌────────────┴─────────────┐
      Official OpenCode app         Pocket PWA (this repo, apps/pwa)
-     chat + tap-to-open links      Files · Browse · Preview · Share · Alerts
+     chat + tap-to-open links      Chat · Files · Browse · Offline copies · Preview · Share · Alerts
 ```
 
-The plugin runs **on your computer**, inside OpenCode. The Pocket app is a static PWA you open on your phone — it talks to the same OpenCode server (and password) the official app uses. Nothing is installed on the phone except the PWA itself.
+The plugin runs **on your computer**, inside OpenCode. The Pocket app is a static PWA you open on your phone — it talks to the same OpenCode server (and password) the official app uses. You can use Pocket as your full mobile front end (chat + files + offline copies) and keep the OpenCode app for voice calls and native notifications if you like. Nothing is installed on the phone except the PWA itself.
 
 ---
 
@@ -145,6 +149,34 @@ Pocket's **Files** tab is a dispatch manifest, not a folder copy. It fills up as
 - **Existing files** — anything that was already on disk before Pocket was installed is *not* imported into the manifest; it lives in **Browse**, where you can page through, preview, share and download any file in any project.
 - **Empty manifest right after install?** Expected — until your agent finishes a turn that creates or changes a file. Open **Browse → project** to see everything immediately, or tap Refresh.
 
+### Chat from Pocket
+
+The **Chat** tab turns Pocket into a complete mobile front end — you don't need to switch apps to prompt your agent:
+
+- **Recent chats** with project, model, time and a live `working` indicator; **New chat** lets you pick a safe project folder and send the first message.
+- **Live conversation**: replies stream in over Server-Sent Events, rendered as Markdown; reasoning is tucked into a collapsible *Thinking* block; tool calls appear as compact expandable rows (input + output + status).
+- **Approvals inline**: when the agent needs permission, a card appears with **Allow once / Always / Reject** — reply without touching the laptop.
+- **While it works**: follow-ups can be steered mid-turn and **Stop** interrupts the run. Sessions, titles and history are the same ones the OpenCode app and desktop see.
+- Offline, Chat explains it needs your computer — saved files stay available under Files. (Voice calls, notifications and other native app features still live in the OpenCode mobile app.)
+
+### Offline copies — files that open when your PC is off
+
+By default Pocket **auto-saves** your library onto the phone so files survive closing the laptop or losing the network:
+
+- **What gets saved:** Shared deliverables plus documents & media (PDF, DOCX, XLSX, PPTX, images, audio/video, Markdown, HTML, text, archives). Switch **Settings → Offline copies → Auto-save scope** to **Everything** if you also want code files (`.tsx`, `.css`, …) cached. Files over 100 MB are skipped automatically; per-file **Save to this phone** in the ⋮ menu still saves them manually.
+- **Where they live:** in the PWA's private on-phone storage (IndexedDB + persistent-storage permission). Nothing is copied to GitHub Pages, Pocket's repo or any cloud, and other users never see your copies. Saved rows carry a blue **✓ SAVED** stamp.
+- **PC off / unreachable:** Pocket drops into **OFFLINE** mode automatically — top pill switches from `LIVE` to `OFFLINE`, Files shows the copies stored on the phone, previews (PDF, images, DOCX, XLSX, Markdown, HTML, media, text), **Share** and **Download** all keep working. Files you haven't saved yet show a clear "not saved on this phone yet" message, and Browse/Chat explain they need the computer.
+- **Managing them:** Settings → Offline copies shows `N files · size · space available`, **Save all now**, **Clear saved copies**, and a persistent-storage badge. Disconnect asks before deleting copies; uninstalling the PWA or clearing site data removes them too.
+
+### Safe folders — no drive-wide browsing
+
+OpenCode's `/api/project` can list locations like `C:\`, `D:\`, `C:\Windows\System32` or your home directory if they were ever opened as projects. Pocket refuses them:
+
+- A **safe-roots policy** rejects drive/filesystem roots (`C:\`, `D:\`, `/`), Windows/Program Files/ProgramData, `AppData`, `System32`/system directories, `$RecycleBin`, `System Volume Information`, the user's home folder itself, `.config/opencode` and OpenCode data, and UNC/device paths. Only normal project folders (e.g. `D:\projects\my-app`) pass.
+- **Every** file operation — project list, folder listing, search, read, save-for-offline — goes through one guarded layer that also rejects `..` traversal, absolute paths and drive letters in relative slots. Deliverables from the plugin are filtered the same way, so a stray `D:\` entry can't reach Files or offline storage.
+- Chat obeys the same rule: the chat list, session view and New chat picker only accept safe project folders; a link to an unsafe session shows a blocked notice.
+- **Caveat:** this locks down what *Pocket* can reach. Anyone who already knows your OpenCode server password can still use other OpenCode clients/APIs within what OpenCode itself allows — that's governed by OpenCode's own auth and permissions.
+
 ---
 
 ## What's inside
@@ -212,7 +244,8 @@ Any readable file can be previewed, shared or downloaded through **Browse** — 
 No. The copy at `https://bhairabmahanta.github.io/opencode-pocket/` is a **static shell** — HTML/CSS/JS with no backend, no database and no embedded server address, password or file. It sits on GitHub Pages, which never receives your files or credentials:
 
 - When you connect, your server URL and password are stored only in **your phone browser's `localStorage`** and sent only to **your** OpenCode server (HTTP Basic auth, straight over your LAN or your own OpenTunnel address).
-- Preview/share requests go phone → your computer via OpenCode's own `/api/fs/read`, scoped to the project directory.
+- Preview/share/chat requests go phone → your computer via OpenCode's own APIs, scoped to the project directory. Pocket's safe-roots guard keeps browsing to normal project folders only — it refuses drive roots, `C:\Windows\System32`, Program Files, AppData, the home folder itself and OpenCode's config.
+- **Offline copies stay on your phone.** Saved copies live only in the PWA's private storage on that device; they are never uploaded to GitHub Pages or anywhere else. Other users' phones, copies and chats are completely separate from yours.
 - Anyone else opening the same URL sees the Connect screen and can only connect to **their own** server.
 - CORS only tells browsers which web origins may call your API from a page; it is not authentication. Your OpenCode password is.
 

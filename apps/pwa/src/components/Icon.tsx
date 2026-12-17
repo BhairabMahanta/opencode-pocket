@@ -153,6 +153,19 @@ const paths: Record<string, ReactNode> = {
       <path d="M13.5 6l6 6-6 6" />
     </>
   ),
+  chat: (
+    <>
+      <path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-5.2l-4.3 3.4v-3.4H7a2.5 2.5 0 0 1-2.5-2.5z" />
+      <path d="M8.5 8.8h7M8.5 12h4.5" />
+    </>
+  ),
+  square: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />,
+  checkCircle: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.2 12.3l2.6 2.6 5-5.2" />
+    </>
+  ),
   arrowUp: (
     <>
       <path d="M12 19V5" />
@@ -239,7 +252,7 @@ export function LogoMark({ size = 34 }: { size?: number }) {
       >
         P
       </text>
-      <rect x="10.5" y="29" width="43" height="25.5" rx="4.5" fill="#D9FF3F" stroke="#081026" strokeWidth="2.8" />
+      <rect x="10.5" y="29" width="43" height="25.5" rx="4.5" fill="#FFB72B" stroke="#081026" strokeWidth="2.8" />
       <path d="M13.2 33.2L32 47.2l18.8-14" stroke="#081026" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
       <circle cx="32" cy="47" r="3" fill="#2B4BFF" stroke="#081026" strokeWidth="1.8" />
     </svg>

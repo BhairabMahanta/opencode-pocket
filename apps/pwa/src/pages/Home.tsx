@@ -18,7 +18,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function HomePage() {
-  const { deliverables, loaded, refresh } = useApp();
+  const { deliverables, loaded, refresh, offline, saving, saved } = useApp();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -67,9 +67,27 @@ export function HomePage() {
           )}
         </div>
         <p className="masthead-sub">
-          What your agent made, <em>ready to share.</em>
+          {offline ? (
+            <>
+              Saved on this phone, <em>ready offline.</em>
+            </>
+          ) : (
+            <>
+              What your agent made, <em>ready to share.</em>
+            </>
+          )}
         </p>
       </div>
+
+      {saving.active && (
+        <div className="saving-line" role="status">
+          <span className="spinner" />
+          <span>
+            Saving {Math.min(saving.done + 1, saving.total)} of {saving.total} to this phone
+            {saving.current ? ` · ${saving.current}` : ""}
+          </span>
+        </div>
+      )}
 
       {hasAny && (
         <>
@@ -122,20 +140,30 @@ export function HomePage() {
       {loaded && !hasAny && (
         <EmptyState
           art={<EmptyEnvelope />}
-          title="No deliveries yet"
+          title={offline ? "Nothing saved here yet" : "No deliveries yet"}
           action={
-            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "browse" })}>
-              <Icon name="folder" size={18} />
-              Browse project files
-            </button>
+            offline ? (
+              <button type="button" className="btn btn-secondary" onClick={() => void refresh()}>
+                <Icon name="refresh" size={18} />
+                Try reconnecting
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "browse" })}>
+                <Icon name="folder" size={18} />
+                Browse project files
+              </button>
+            )
           }
         >
-          Ask your agent for something — a PDF, a report, an image — and it lands here when the turn finishes. Files the agent
-          shares with <code>pocket_share</code> get a tappable link in the chat too.
-          <button type="button" className="link-btn compact" onClick={() => void refresh()}>
-            <Icon name="refresh" size={15} />
-            Refresh
-          </button>
+          {offline
+            ? "You're offline and this phone doesn't have any saved copies yet. Reconnect to your computer while auto-save is on and your files will download here."
+            : "Ask your agent for something — a PDF, a report, an image — and it lands here when the turn finishes. Files the agent shares with pocket_share get a tappable link in the chat too."}
+          {!offline && (
+            <button type="button" className="link-btn compact" onClick={() => void refresh()}>
+              <Icon name="refresh" size={15} />
+              Refresh
+            </button>
+          )}
         </EmptyState>
       )}
 
