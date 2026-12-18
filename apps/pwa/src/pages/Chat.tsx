@@ -839,6 +839,7 @@ export function ChatSessionPage({ id }: { id: string }) {
       if (cancelled || pollBusyRef.current || document.visibilityState !== "visible") return;
       pollBusyRef.current = true;
       try {
+        void refreshPreview();
         await refreshTimeline();
         if (cancelled || !mountedRef.current) return;
         const info = await api.session(id).catch(() => null);
@@ -864,7 +865,7 @@ export function ChatSessionPage({ id }: { id: string }) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [api, id, offline, blocked, loading, error, busy, refreshTimeline, refreshPermissions, scheduleUsageRefresh]);
+  }, [api, id, offline, blocked, loading, error, busy, refreshPreview, refreshTimeline, refreshPermissions, scheduleUsageRefresh]);
 
   // When the app comes back to the foreground (or regains network), refresh everything and open a fresh
   // event stream — a suspended mobile SSE connection can otherwise stay silently dead for minutes.
