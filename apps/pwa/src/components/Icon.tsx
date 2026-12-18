@@ -24,6 +24,12 @@ const paths: Record<string, ReactNode> = {
       <path d="M16 16l4.5 4.5" />
     </>
   ),
+  plus: (
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </>
+  ),
   share: (
     <>
       <path d="M12 3.5v11.5" />

@@ -7,8 +7,10 @@ import { useUpdateState } from "../components/UpdateBanner";
 import { applyAppUpdate, checkForUpdate } from "../lib/updates";
 import { Api, normalizeServerUrl, type Connection } from "../lib/api";
 import { disablePush, enablePush, getPushStatus, type PushStatus } from "../lib/push";
-import { formatBytes } from "../lib/kinds";
-import type { ThemeChoice } from "../lib/connection";
+import { formatBytes, hostOf } from "../lib/kinds";
+import { deviceDisplayName, type DeviceProfile, type ThemeChoice } from "../lib/connection";
+import { clearSaved } from "../lib/offline";
+import { navigate } from "../lib/router";
 
 export const REPO_URL = "https://github.com/BhairabMahanta/opencode-pocket";
 
@@ -33,6 +35,11 @@ export function SettingsPage() {
     saveAllNow,
     clearAllSaved,
     storageInfo,
+    devices,
+    activeDeviceId,
+    activeDeviceName,
+    switchDevice,
+    removeDevice,
   } = app;
   const savedList = Object.values(saved);
   const savedBytes = savedList.reduce((sum, item) => sum + (item.savedSize || 0), 0);
@@ -40,6 +47,7 @@ export function SettingsPage() {
   const [pushBusy, setPushBusy] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState("");
   const [editUrl, setEditUrl] = useState(connection.url);
   const [editPassword, setEditPassword] = useState(connection.password);
   const [editError, setEditError] = useState<string | null>(null);
@@ -136,7 +144,7 @@ export function SettingsPage() {
       return;
     }
     setEditBusy(true);
-    const candidate: Connection = { url: normalized, password: editPassword };
+    const candidate: Connection = { url: normalized, password: editPassword, label: editName.trim() };
     try {
       const probe = new Api(candidate);
       await probe.info();
@@ -153,6 +161,19 @@ export function SettingsPage() {
 
   function onDisconnect() {
     disconnect();
+  }
+
+  async function onRemoveDevice(device: DeviceProfile) {
+    if (device.id === activeDeviceId) return;
+    const name = deviceDisplayName(device);
+    if (!window.confirm(`Remove ${name} from this phone?\n\nIts offline saved copies on this phone will also be deleted.`)) return;
+    try {
+      await clearSaved(device.id);
+    } catch {
+      // ignore
+    }
+    removeDevice(device.id);
+    toast(`Removed ${name}`);
   }
 
   async function onClearSaved() {
@@ -177,6 +198,68 @@ export function SettingsPage() {
       </div>
 
       <section className="settings-section">
+        <h2 className="section-title">Computers</h2>
+        <div className="panel">
+          <div className="device-rows">
+            {devices.map((device) => {
+              const activeDevice = device.id === activeDeviceId;
+              return (
+                <div className={`device-row${activeDevice ? " active" : ""}`} key={device.id}>
+                  <span className="panel-icon device-row-icon">
+                    <Icon name="server" size={19} />
+                  </span>
+                  <div className="panel-main">
+                    <div className="panel-title">
+                      <span className="device-row-name">{deviceDisplayName(device)}</span>
+                      {activeDevice && (
+                        <span className={`badge device-badge ${offline ? "" : "badge-ok"}`}>{offline ? "Offline" : "Active"}</span>
+                      )}
+                    </div>
+                    {deviceDisplayName(device) !== hostOf(device.url) && <div className="panel-sub">{hostOf(device.url)}</div>}
+                  </div>
+                  {!activeDevice && (
+                    <div className="device-row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-small"
+                        onClick={() => {
+                          switchDevice(device.id);
+                          toast(`Switched to ${deviceDisplayName(device)}`);
+                        }}
+                      >
+                        Switch
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn device-remove"
+                        onClick={() => void onRemoveDevice(device)}
+                        aria-label={`Remove ${deviceDisplayName(device)}`}
+                        title="Remove from this phone"
+                      >
+                        <Icon name="trash" size={17} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="panel-actions">
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => navigate({ name: "connect", add: true })}>
+              <Icon name="plus" size={15} />
+              Add a computer
+            </button>
+          </div>
+          {devices.length > 1 && (
+            <div className="panel-note">
+              Only the active computer is shown in Chat, Files and offline copies. Each computer keeps its own saved copies on
+              this phone; switching swaps everything over.
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="settings-section">
         <h2 className="section-title">Connection</h2>
         <div className="panel">
           <div className="panel-row">
@@ -184,8 +267,9 @@ export function SettingsPage() {
               <Icon name="server" size={20} />
             </span>
             <div className="panel-main">
-              <div className="panel-title">{connection.url.replace(/^https?:\/\//, "")}</div>
+              <div className="panel-title">{activeDeviceName}</div>
               <div className="panel-sub">
+                {connection.url.replace(/^https?:\/\//, "")} ·{" "}
                 {offline
                   ? "Offline — showing files saved on this phone"
                   : `${serverInfo?.version ? `OpenCode v${serverInfo.version}` : "OpenCode server"} · password saved on this device`}
@@ -198,6 +282,7 @@ export function SettingsPage() {
               type="button"
               className="btn btn-secondary btn-small"
               onClick={() => {
+                setEditName(devices.find((device) => device.id === activeDeviceId)?.label ?? "");
                 setEditUrl(connection.url);
                 setEditPassword(connection.password);
                 setEditError(null);
@@ -464,6 +549,21 @@ export function SettingsPage() {
 
       <Sheet open={editOpen} title="Edit connection" onClose={() => setEditOpen(false)}>
         <form className="sheet-form" onSubmit={onSaveConnection}>
+          <label className="field">
+            <span className="field-label">Computer name (optional)</span>
+            <div className="field-input">
+              <Icon name="server" size={18} />
+              <input
+                type="text"
+                autoCapitalize="words"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder={hostOf(connection.url)}
+                value={editName}
+                onChange={(event) => setEditName(event.target.value)}
+              />
+            </div>
+          </label>
           <label className="field">
             <span className="field-label">Server URL</span>
             <div className="field-input">

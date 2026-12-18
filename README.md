@@ -50,6 +50,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 
 ## What you get
 
+- 🖥️ **Multiple computers** — save your desktop, laptop and more. Tap the **Pocket ▾** header to switch instantly: each computer gets its own chats, files, notifications and offline copies (kept separate on this phone).
 - 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, OpenCode slash commands (`/btw`, `/compact`, `/model`, `/new`, `/review`, custom…), Build/Plan mode switching, model picker, a live context-window meter and a **Live** button that opens the web page your agent is building.
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
@@ -60,6 +61,16 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 - 🔒 **Local-first** — files go phone ↔ your computer only. The hosted app is a static shell with no backend, no database and no credentials.
 
 ## Good to know
+
+### Multiple computers
+
+<p><img src="docs/screenshots/computers.png" width="260" alt="Computers switcher listing saved computers" /></p>
+
+- **Add a computer** — tap the **Pocket ▾** header (top-left) → **Add another computer**, or **Settings → Computers → Add a computer**. Give it a name (optional — defaults to the computer's hostname), enter its server URL and password, or scan its pairing QR while already connected. Filling in the URL of a computer you already saved just updates its password/name instead of duplicating it.
+- **Switch instantly** — tap **Pocket ▾** and pick a computer (or **Settings → Computers → Switch**). Everything swaps to that computer: chats, sessions, files, projects, notifications and offline copies. Switching from a chat/file lands you on the new computer's Files page; from Settings you stay in Settings.
+- **Each computer is isolated on this phone** — separate offline-copy databases (so the same project path on desktop and laptop never overwrites the other's saved files), separate cached plugin info, separate push registrations (enable notifications per computer), and `Connect`/`pocket.preview` links stay scoped to that server. Offline, Pocket shows only the active computer's saved copies.
+- **Manage** — **Disconnect** removes the active computer from this phone (it asks before deleting that computer's offline copies; if other computers remain, Pocket switches to the most recent one automatically). Non-active computers can be switched or removed from **Settings → Computers**. Rename any computer via **Settings → Edit connection → Computer name**.
+- **Your existing connection migrates automatically** to the first saved computer (keeping its offline copies and caches). Each computer needs the same one-command plugin install and the hosted app's origin allowed in its CORS (`opencode service set cors https://bhairabmahanta.github.io`).
 
 ### Chat
 

@@ -6,7 +6,7 @@ import { Sheet, SheetAction } from "../components/Sheet";
 import { KIND_META, baseName, dirKey, formatBytes, formatDateTime, kindOfName, parentDir, timeAgo, toPosix } from "../lib/kinds";
 import { goBack, navigate } from "../lib/router";
 import { copyText, downloadBlob, shareBlob } from "../lib/share";
-import { getSavedBlob, isFreshSaved } from "../lib/offline";
+import { isFreshSaved } from "../lib/offline";
 import type { Api } from "../lib/api";
 import type { Deliverable } from "../lib/types";
 
@@ -48,7 +48,7 @@ async function resolveDirectory(
 
 export function FileViewPage({ dir, path, session }: { dir?: string; path: string; session?: string }) {
   const app = useApp();
-  const { api, deliverables, projects, refresh, toast, offline, saved, saveFile, removeSavedFile } = app;
+  const { api, deliverables, projects, refresh, toast, offline, saved, saveFile, readSavedBlob, removeSavedFile } = app;
 
   const [resolvedDir, setResolvedDir] = useState<string | null>(dir ?? null);
   const [resolving, setResolving] = useState(!dir);
@@ -121,7 +121,7 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
     void (async () => {
       try {
         if (offline || freshLocal) {
-          const local = deliverable ? await getSavedBlob(deliverable.id) : null;
+          const local = deliverable ? await readSavedBlob(deliverable.id) : null;
           if (controller.signal.aborted) return;
           if (local) {
             setBlob(local);
@@ -142,7 +142,7 @@ export function FileViewPage({ dir, path, session }: { dir?: string; path: strin
         if (error?.name === "AbortError" || controller.signal.aborted) return;
         if (deliverable) {
           try {
-            const local = await getSavedBlob(deliverable.id);
+            const local = await readSavedBlob(deliverable.id);
             if (local && !controller.signal.aborted) {
               setBlob(local);
               setLoading(false);

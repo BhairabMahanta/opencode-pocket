@@ -9,14 +9,20 @@ export function ConnectPage({
   setTheme,
   onConnected,
   initial,
+  mode = "connect",
+  onCancel,
 }: {
   theme: ThemeChoice;
   setTheme: (theme: ThemeChoice) => void;
   onConnected: (connection: Connection) => void;
   initial?: { url?: string; password?: string };
+  mode?: "connect" | "add";
+  onCancel?: () => void;
 }) {
+  const adding = mode === "add";
   const [url, setUrl] = useState(initial?.url ?? "");
   const [password, setPassword] = useState(initial?.password ?? "");
+  const [name, setName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,8 +48,10 @@ export function ConnectPage({
     setBusy(true);
     const candidate: Connection = { url: normalized, password: rawPassword };
     const api = new Api(candidate);
+    let serverHostname = "";
     try {
-      await api.info();
+      const info = await api.info();
+      serverHostname = typeof info?.hostname === "string" ? info.hostname.trim() : "";
     } catch (err: any) {
       setBusy(false);
       setError(
@@ -63,7 +71,7 @@ export function ConnectPage({
       return;
     }
     setBusy(false);
-    onConnected(candidate);
+    onConnected({ ...candidate, label: name.trim() || serverHostname || undefined });
   }
 
   const autoRan = useRef(false);
@@ -94,8 +102,8 @@ export function ConnectPage({
           </button>
         </div>
         <div className="connect-stamp" aria-hidden="true">
-          <span>Dispatch</span>
-          <strong>01</strong>
+          <span>{adding ? "Add" : "Dispatch"}</span>
+          <strong>{adding ? "02" : "01"}</strong>
         </div>
         <h1 className="connect-headline">
           Your agent makes it.
@@ -103,12 +111,20 @@ export function ConnectPage({
           <em>Pocket brings it.</em>
         </h1>
         <p className="connect-lede">
-          Preview, download and share the files your agent creates — straight from your phone.
+          {adding
+            ? "Connect another computer. Switch between your computers anytime from the Pocket header."
+            : "Preview, download and share the files your agent creates — straight from your phone."}
         </p>
         <div className="connect-rail" aria-hidden="true" />
       </section>
 
       <form className="connect-card" onSubmit={submit}>
+        {onCancel && (
+          <button type="button" className="link-btn connect-cancel" onClick={onCancel}>
+            <Icon name="back" size={15} />
+            Back to Pocket
+          </button>
+        )}
         <label className="field">
           <span className="field-label">Server URL</span>
           <div className="field-input">
@@ -150,6 +166,21 @@ export function ConnectPage({
             </button>
           </div>
         </label>
+        <label className="field">
+          <span className="field-label">Computer name (optional)</span>
+          <div className="field-input">
+            <Icon name="server" size={18} />
+            <input
+              type="text"
+              autoCapitalize="words"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Laptop, Office PC…"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+        </label>
 
         {error && (
           <div className="alert alert-error">
@@ -160,7 +191,7 @@ export function ConnectPage({
 
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? <span className="spinner spinner-light" /> : <Icon name="arrowRight" size={19} />}
-          {busy ? "Connecting…" : "Connect"}
+          {busy ? (adding ? "Adding…" : "Connecting…") : adding ? "Add computer" : "Connect"}
         </button>
       </form>
 

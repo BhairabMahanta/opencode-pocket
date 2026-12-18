@@ -44,15 +44,27 @@ const DB_VERSION = 1;
 const META_STORE = "meta";
 const BLOB_STORE = "blobs";
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+const dbPromises = new Map<string, Promise<IDBDatabase>>();
 
-function openDb(): Promise<IDBDatabase> {
+/**
+ * Each saved computer gets its own database so two computers that share a project path
+ * (same deliverable id) never overwrite each other's offline copies. The first/migrated
+ * device ("default") keeps the original database name so existing copies stay available.
+ */
+function dbNameFor(scope?: string): string {
+  if (!scope || scope === "default") return DB_NAME;
+  return `${DB_NAME}-${scope.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+}
+
+function openDb(scope?: string): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
     return Promise.reject(new Error("Offline storage is not available in this browser."));
   }
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+  const name = dbNameFor(scope);
+  const cached = dbPromises.get(name);
+  if (cached) return cached;
+  const promise = new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(name, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE, { keyPath: "id" });
@@ -61,10 +73,11 @@ function openDb(): Promise<IDBDatabase> {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not open offline storage."));
   });
-  dbPromise.catch(() => {
-    dbPromise = null;
+  promise.catch(() => {
+    dbPromises.delete(name);
   });
-  return dbPromise;
+  dbPromises.set(name, promise);
+  return promise;
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -82,21 +95,21 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export async function listSavedMeta(): Promise<SavedMeta[]> {
-  const db = await openDb();
+export async function listSavedMeta(scope?: string): Promise<SavedMeta[]> {
+  const db = await openDb(scope);
   const tx = db.transaction(META_STORE, "readonly");
   const all = await requestToPromise(tx.objectStore(META_STORE).getAll() as IDBRequest<SavedMeta[]>);
   return all.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function getSavedBlob(id: string): Promise<Blob | null> {
-  const db = await openDb();
+export async function getSavedBlob(id: string, scope?: string): Promise<Blob | null> {
+  const db = await openDb(scope);
   const tx = db.transaction(BLOB_STORE, "readonly");
   const record = await requestToPromise(tx.objectStore(BLOB_STORE).get(id) as IDBRequest<{ id: string; blob: Blob } | undefined>);
   return record?.blob ?? null;
 }
 
-export async function putSaved(item: Deliverable, blob: Blob): Promise<SavedMeta> {
+export async function putSaved(item: Deliverable, blob: Blob, scope?: string): Promise<SavedMeta> {
   const meta: SavedMeta = {
     ...item,
     size: item.size ?? blob.size,
@@ -105,7 +118,7 @@ export async function putSaved(item: Deliverable, blob: Blob): Promise<SavedMeta
     savedMtime: item.mtime,
     savedPath: item.path,
   };
-  const db = await openDb();
+  const db = await openDb(scope);
   const tx = db.transaction([META_STORE, BLOB_STORE], "readwrite");
   tx.objectStore(META_STORE).put(meta);
   tx.objectStore(BLOB_STORE).put({ id: item.id, blob });
@@ -113,16 +126,16 @@ export async function putSaved(item: Deliverable, blob: Blob): Promise<SavedMeta
   return meta;
 }
 
-export async function removeSaved(id: string): Promise<void> {
-  const db = await openDb();
+export async function removeSaved(id: string, scope?: string): Promise<void> {
+  const db = await openDb(scope);
   const tx = db.transaction([META_STORE, BLOB_STORE], "readwrite");
   tx.objectStore(META_STORE).delete(id);
   tx.objectStore(BLOB_STORE).delete(id);
   await txDone(tx);
 }
 
-export async function clearSaved(): Promise<void> {
-  const db = await openDb();
+export async function clearSaved(scope?: string): Promise<void> {
+  const db = await openDb(scope);
   const tx = db.transaction([META_STORE, BLOB_STORE], "readwrite");
   tx.objectStore(META_STORE).clear();
   tx.objectStore(BLOB_STORE).clear();

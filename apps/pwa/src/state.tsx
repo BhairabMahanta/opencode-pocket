@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Api, Connection } from "./lib/api";
-import type { ThemeChoice } from "./lib/connection";
+import type { DeviceProfile, ThemeChoice } from "./lib/connection";
 import type { OfflinePrefs, SavedMeta } from "./lib/offline";
 import type { Deliverable, PocketInfo, ProjectInfo, ServerInfo } from "./lib/types";
 
@@ -20,6 +20,12 @@ export interface OfflineStorageInfo {
 export interface AppState {
   api: Api;
   connection: Connection;
+  /** Saved computers; the active one is the one every page talks to. */
+  devices: DeviceProfile[];
+  activeDeviceId: string;
+  activeDeviceName: string;
+  switchDevice: (id: string) => void;
+  removeDevice: (id: string) => void;
   pocket: PocketInfo | null;
   serverInfo: ServerInfo | null;
   deliverables: Deliverable[];
@@ -41,6 +47,8 @@ export interface AppState {
   offlinePrefs: OfflinePrefs;
   setOfflinePrefs: (prefs: OfflinePrefs) => void;
   saveFile: (item: Deliverable) => Promise<{ ok: boolean; message?: string }>;
+  /** Read a file saved for offline use by the active computer. */
+  readSavedBlob: (id: string) => Promise<Blob | null>;
   removeSavedFile: (id: string) => Promise<void>;
   clearAllSaved: () => Promise<void>;
   saveAllNow: () => Promise<void>;

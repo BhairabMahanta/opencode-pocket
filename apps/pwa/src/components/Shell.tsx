@@ -1,23 +1,44 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useApp } from "../state";
 import { navigate } from "../lib/router";
 import { hostOf } from "../lib/kinds";
+import { deviceDisplayName } from "../lib/connection";
 import { Icon, LogoMark, type IconName } from "./Icon";
+import { Sheet } from "./Sheet";
 
 export type Tab = "chat" | "files" | "browse" | "settings";
 
 export function Shell({ active, children }: { active: Tab; children: ReactNode }) {
-  const { connection, online, offline, refreshing, refresh } = useApp();
+  const {
+    connection,
+    online,
+    offline,
+    refreshing,
+    refresh,
+    devices,
+    activeDeviceId,
+    activeDeviceName,
+    switchDevice,
+  } = useApp();
+  const [devicesOpen, setDevicesOpen] = useState(false);
+
   return (
     <div className="app">
       <div className="airmail-rail" aria-hidden="true" />
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => navigate({ name: "home" })}>
+        <button
+          type="button"
+          className="brand"
+          onClick={() => setDevicesOpen(true)}
+          aria-label={`Switch computer — currently ${activeDeviceName}`}
+          title={`${activeDeviceName} · ${hostOf(connection.url)} — tap to switch computer`}
+        >
           <LogoMark size={34} />
           <span className="brand-text">
             <span className="brand-name">Pocket</span>
-            <span className="brand-host">{hostOf(connection.url)}</span>
+            <span className="brand-host">{activeDeviceName}</span>
           </span>
+          <Icon name="chevronDown" size={14} className="brand-chevron" />
         </button>
         <div className="topbar-actions">
           <span
@@ -56,6 +77,53 @@ export function Shell({ active, children }: { active: Tab; children: ReactNode }
           onClick={() => navigate({ name: "settings" })}
         />
       </nav>
+
+      <Sheet open={devicesOpen} title="Computers" onClose={() => setDevicesOpen(false)}>
+        <div className="device-list" role="listbox" aria-label="Saved computers">
+          {devices.map((device) => {
+            const activeDevice = device.id === activeDeviceId;
+            return (
+              <button
+                type="button"
+                key={device.id}
+                role="option"
+                aria-selected={activeDevice}
+                className={`device-option${activeDevice ? " active" : ""}`}
+                onClick={() => {
+                  setDevicesOpen(false);
+                  if (!activeDevice) switchDevice(device.id);
+                }}
+              >
+                <span className="device-option-icon">
+                  <Icon name="server" size={18} />
+                </span>
+                <span className="device-option-main">
+                  <span className="device-option-name">{deviceDisplayName(device)}</span>
+                  {deviceDisplayName(device) !== hostOf(device.url) && (
+                    <span className="device-option-url">{hostOf(device.url)}</span>
+                  )}
+                </span>
+                {activeDevice ? <Icon name="checkCircle" size={18} /> : <Icon name="chevronRight" size={16} />}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-block device-add-btn"
+          onClick={() => {
+            setDevicesOpen(false);
+            navigate({ name: "connect", add: true });
+          }}
+        >
+          <Icon name="plus" size={17} />
+          Add another computer
+        </button>
+        <p className="sheet-hint">
+          Each computer keeps its own chats, files, offline copies and notifications on this phone. Tap one to switch
+          instantly.
+        </p>
+      </Sheet>
     </div>
   );
 }

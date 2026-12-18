@@ -4,7 +4,7 @@ export type Route =
   | { name: "home" }
   | { name: "chat" }
   | { name: "chatSession"; id: string }
-  | { name: "connect"; url?: string; password?: string }
+  | { name: "connect"; url?: string; password?: string; add?: boolean }
   | { name: "browse"; dir?: string; path?: string }
   | { name: "file"; dir?: string; path: string; session?: string }
   | { name: "session"; id: string }
@@ -28,6 +28,7 @@ export function parseHash(hash: string): Route {
       name: "connect",
       url: params.get("url") ?? undefined,
       password: params.get("password") ?? undefined,
+      add: params.get("add") === "1" ? true : undefined,
     };
   }
   if (clean === "/browse") {
@@ -64,6 +65,7 @@ export function routeHash(route: Route): string {
       const q = new URLSearchParams();
       if (route.url) q.set("url", route.url);
       if (route.password) q.set("password", route.password);
+      if (route.add) q.set("add", "1");
       const qs = q.toString();
       return `#/connect${qs ? `?${qs}` : ""}`;
     }

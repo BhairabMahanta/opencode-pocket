@@ -3,11 +3,19 @@ import { AppContext, type AppState, type OfflineStorageInfo, type SavingState } 
 import { Api, fetchDeliverables, type Connection } from "./lib/api";
 import {
   applyTheme,
-  clearConnection,
-  loadConnection,
+  deviceDisplayName,
+  deviceToConnection,
+  loadDeviceStore,
   loadTheme,
-  saveConnection,
+  pocketInfoCacheKey,
+  removeDeviceFromStore,
+  saveDeviceStore,
   saveTheme,
+  switchActiveDevice,
+  updateDeviceInStore,
+  upsertDevice,
+  type DeviceProfile,
+  type DeviceStore,
   type ThemeChoice,
 } from "./lib/connection";
 import { navigate, useRoute, type Route } from "./lib/router";
@@ -26,6 +34,7 @@ import {
   clearSaved,
   eligibleForAutoSave,
   ensurePersisted,
+  getSavedBlob,
   isFreshSaved,
   listSavedMeta,
   loadOfflinePrefs,
@@ -39,14 +48,12 @@ import {
 import { cleanRelative, isSafeRoot } from "./lib/safety";
 import type { Deliverable, PocketInfo, ProjectInfo, ServerInfo } from "./lib/types";
 
-const POCKET_INFO_KEY = "opencode-pocket.pocket-info.v1";
-
 function isSafeDeliverable(item: Pick<Deliverable, "directory" | "path">): boolean {
   return isSafeRoot(item.directory) && cleanRelative(item.path) !== null && !!item.path;
 }
 
 export default function App() {
-  const [connection, setConnection] = useState<Connection | null>(() => loadConnection());
+  const [store, setStore] = useState<DeviceStore>(() => loadDeviceStore());
   const [theme, setThemeState] = useState<ThemeChoice>(() => loadTheme());
   const route = useRoute();
 
@@ -74,18 +81,74 @@ export default function App() {
     return () => mq.removeEventListener?.("change", onChange);
   }, [theme]);
 
-  if (!connection) {
+  const applyStore = useCallback((next: DeviceStore) => {
+    saveDeviceStore(next);
+    setStore(next);
+  }, []);
+
+  const activeDevice = store.devices.find((device) => device.id === store.activeId) ?? null;
+  const connection = activeDevice ? deviceToConnection(activeDevice) : null;
+
+  const connectDevice = useCallback(
+    (next: Connection) => {
+      const updated = upsertDevice(
+        store,
+        { url: next.url, password: next.password, label: next.label },
+        { makeActive: true },
+      ).store;
+      applyStore(updated);
+      if (window.location.hash.startsWith("#/connect")) navigate({ name: "home" }, { replace: true });
+    },
+    [applyStore, store],
+  );
+
+  const switchDevice = useCallback(
+    (id: string) => {
+      if (id === store.activeId) return;
+      const updated = switchActiveDevice(store, id);
+      if (updated === store) return;
+      applyStore(updated);
+      if (route.name === "chatSession" || route.name === "session" || route.name === "file") {
+        navigate({ name: "home" });
+      }
+    },
+    [applyStore, route.name, store],
+  );
+
+  const removeDevice = useCallback(
+    (id: string) => {
+      const updated = removeDeviceFromStore(store, id);
+      if (updated === store) return;
+      applyStore(updated);
+    },
+    [applyStore, store],
+  );
+
+  const updateActiveConnection = useCallback(
+    (next: Connection) => {
+      if (!store.activeId) return;
+      const current = store.devices.find((device) => device.id === store.activeId);
+      const updated = updateDeviceInStore(store, store.activeId, {
+        url: next.url,
+        password: next.password,
+        label: next.label !== undefined ? next.label : current?.label ?? "",
+      });
+      applyStore(updated);
+    },
+    [applyStore, store],
+  );
+
+  if (!activeDevice || !connection || route.name === "connect") {
+    const adding = !!connection;
     return (
       <>
         <ConnectPage
           theme={theme}
           setTheme={setTheme}
+          mode={adding ? "add" : "connect"}
           initial={route.name === "connect" ? { url: route.url, password: route.password } : undefined}
-          onConnected={(next) => {
-            saveConnection(next);
-            setConnection(next);
-            if (window.location.hash.startsWith("#/connect")) navigate({ name: "home" }, { replace: true });
-          }}
+          onCancel={adding ? () => navigate({ name: "home" }, { replace: true }) : undefined}
+          onConnected={connectDevice}
         />
         <UpdateBanner />
       </>
@@ -95,18 +158,17 @@ export default function App() {
   return (
     <>
       <ConnectedApp
-        key={`${connection.url}|${connection.password}`}
+        key={`${activeDevice.id}|${activeDevice.url}|${activeDevice.password}`}
         connection={connection}
+        deviceId={activeDevice.id}
+        deviceLabel={deviceDisplayName(activeDevice)}
+        devices={store.devices}
         theme={theme}
         setTheme={setTheme}
-        onDisconnect={() => {
-          clearConnection();
-          setConnection(null);
-        }}
-        onUpdateConnection={(next) => {
-          saveConnection(next);
-          setConnection(next);
-        }}
+        onSwitchDevice={switchDevice}
+        onRemoveDevice={removeDevice}
+        onDisconnect={() => removeDevice(activeDevice.id)}
+        onUpdateConnection={updateActiveConnection}
       />
       <UpdateBanner />
     </>
@@ -115,23 +177,36 @@ export default function App() {
 
 function ConnectedApp({
   connection,
+  deviceId,
+  deviceLabel,
+  devices,
   theme,
   setTheme,
+  onSwitchDevice,
+  onRemoveDevice,
   onDisconnect,
   onUpdateConnection,
 }: {
   connection: Connection;
+  deviceId: string;
+  deviceLabel: string;
+  devices: DeviceProfile[];
   theme: ThemeChoice;
   setTheme: (theme: ThemeChoice) => void;
+  onSwitchDevice: (id: string) => void;
+  onRemoveDevice: (id: string) => void;
   onDisconnect: () => void;
   onUpdateConnection: (connection: Connection) => void;
 }) {
   const api = useMemo(() => new Api(connection), [connection.url, connection.password]);
   const route = useRoute();
+  // Saved copies, saved-copy lookups and the offline info cache are scoped to this computer.
+  const scope = deviceId;
+  const infoKey = pocketInfoCacheKey(deviceId);
 
   const [pocket, setPocket] = useState<PocketInfo | null>(() => {
     try {
-      const raw = localStorage.getItem(POCKET_INFO_KEY);
+      const raw = localStorage.getItem(infoKey);
       return raw ? (JSON.parse(raw) as PocketInfo) : null;
     } catch {
       return null;
@@ -185,7 +260,7 @@ function ConnectedApp({
 
   const loadSavedIntoState = useCallback(async (): Promise<Record<string, SavedMeta>> => {
     try {
-      const list = await listSavedMeta();
+      const list = await listSavedMeta(scope);
       const map: Record<string, SavedMeta> = {};
       for (const meta of list) {
         if (isSafeDeliverable(meta)) map[meta.id] = meta;
@@ -196,7 +271,7 @@ function ConnectedApp({
     } catch {
       return savedRef.current;
     }
-  }, []);
+  }, [scope]);
 
   // Load the on-phone library immediately so offline mode can render even if the PC is off.
   useEffect(() => {
@@ -221,7 +296,7 @@ function ConnectedApp({
         setProjects(proj);
         setPocket(pInfo);
         try {
-          localStorage.setItem(POCKET_INFO_KEY, JSON.stringify(pInfo));
+          localStorage.setItem(infoKey, JSON.stringify(pInfo));
         } catch {
           // ignore
         }
@@ -251,7 +326,7 @@ function ConnectedApp({
         if (!options?.silent) setRefreshing(false);
       }
     },
-    [api, loadSavedIntoState],
+    [api, infoKey, loadSavedIntoState],
   );
 
   const scheduleRefresh = useCallback(
@@ -337,7 +412,7 @@ function ConnectedApp({
       if (!isSafeDeliverable(item)) return { ok: false, message: "That file is outside Pocket's allowed projects." };
       try {
         const blob = await api.readFileBlob(item.directory, item.path);
-        const meta = await putSaved(item, blob);
+        const meta = await putSaved(item, blob, scope);
         applySavedMeta(meta);
         failuresRef.current.delete(item.id);
         await ensurePersisted();
@@ -347,13 +422,15 @@ function ConnectedApp({
         return { ok: false, message: error?.message ?? "Could not save this file." };
       }
     },
-    [api, applySavedMeta, refreshStorage],
+    [api, applySavedMeta, refreshStorage, scope],
   );
+
+  const readSavedBlob = useCallback((id: string) => getSavedBlob(id, scope), [scope]);
 
   const removeSavedFile = useCallback(
     async (id: string) => {
       try {
-        await removeSaved(id);
+        await removeSaved(id, scope);
       } catch {
         // ignore
       }
@@ -363,12 +440,12 @@ function ConnectedApp({
       setSaved(next);
       void refreshStorage();
     },
-    [refreshStorage],
+    [refreshStorage, scope],
   );
 
   const clearAllSaved = useCallback(async () => {
     try {
-      await clearSaved();
+      await clearSaved(scope);
     } catch {
       // ignore
     }
@@ -376,7 +453,7 @@ function ConnectedApp({
     failuresRef.current.clear();
     setSaved({});
     void refreshStorage();
-  }, [refreshStorage]);
+  }, [refreshStorage, scope]);
 
   const saveAllNow = useCallback(async () => {
     if (offlineRef.current) {
@@ -402,7 +479,7 @@ function ConnectedApp({
       } else {
         try {
           const blob = await api.readFileBlob(item.directory, item.path);
-          const meta = await putSaved(item, blob);
+          const meta = await putSaved(item, blob, scope);
           applySavedMeta(meta);
           okCount++;
         } catch {
@@ -418,7 +495,7 @@ function ConnectedApp({
     if (skipped > 0) toast(`Saved ${okCount} · skipped ${skipped} over 100 MB`);
     else if (okCount > 0) toast(`Saved ${okCount} file${okCount === 1 ? "" : "s"} to this phone`);
     else toast("Couldn't save files — check your connection");
-  }, [api, applySavedMeta, refreshStorage, toast]);
+  }, [api, applySavedMeta, refreshStorage, scope, toast]);
 
   // Auto-save new or changed deliverables onto the phone.
   useEffect(() => {
@@ -447,7 +524,7 @@ function ConnectedApp({
           if (offlineRef.current) break;
           try {
             const blob = await api.readFileBlob(item.directory, item.path);
-            const meta = await putSaved(item, blob);
+            const meta = await putSaved(item, blob, scope);
             applySavedMeta(meta);
             failures.delete(item.id);
           } catch {
@@ -462,22 +539,28 @@ function ConnectedApp({
         void refreshStorage();
       }
     })();
-  }, [deliverables, offline, offlinePrefs, loaded, api, applySavedMeta, refreshStorage]);
+  }, [deliverables, offline, offlinePrefs, loaded, api, applySavedMeta, refreshStorage, scope]);
 
   const handleDisconnect = useCallback(() => {
     const count = Object.keys(savedRef.current).length;
     if (count > 0) {
-      const remove = window.confirm(
-        `Delete ${count} offline file${count === 1 ? "" : "s"} saved on this phone before disconnecting?\n\nOK = delete copies · Cancel = keep them`,
+      const confirmed = window.confirm(
+        `Disconnect ${deviceLabel} and remove it from this phone?\n\n${count} offline file${count === 1 ? "" : "s"} saved from this computer will also be deleted. Tap Cancel to keep it connected.`,
       );
-      if (remove) void clearAllSaved();
+      if (!confirmed) return;
+      void clearAllSaved();
     }
     onDisconnect();
-  }, [clearAllSaved, onDisconnect]);
+  }, [clearAllSaved, deviceLabel, onDisconnect]);
 
   const ctx: AppState = {
     api,
     connection,
+    devices,
+    activeDeviceId: deviceId,
+    activeDeviceName: deviceLabel,
+    switchDevice: onSwitchDevice,
+    removeDevice: onRemoveDevice,
     pocket,
     serverInfo,
     deliverables,
@@ -498,6 +581,7 @@ function ConnectedApp({
     offlinePrefs,
     setOfflinePrefs,
     saveFile,
+    readSavedBlob,
     removeSavedFile,
     clearAllSaved,
     saveAllNow,
@@ -517,7 +601,7 @@ function ConnectedApp({
               <Icon name="refresh" size={18} />
               Try again
             </button>
-            <button type="button" className="btn btn-secondary" onClick={onDisconnect}>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate({ name: "connect", add: true })}>
               Change connection
             </button>
           </div>
