@@ -5,6 +5,7 @@ import path from "node:path";
 import { PocketRpc } from "./rpc.js";
 import { mutateState, readState, trimState } from "./store.js";
 import { generateVapid, sendWebPush, type PushPayload } from "./push.js";
+import { PreviewTunnels } from "./preview.js";
 import {
   dirKey,
   fileDeepLink,
@@ -19,7 +20,7 @@ import {
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +
@@ -145,6 +146,7 @@ export default Plugin.define({
     const debug = (...args: unknown[]) => {
       if (process.env.OPENCODE_POCKET_DEBUG === "1") console.error("[opencode-pocket]", ...args);
     };
+    const previewTunnels = new PreviewTunnels({ enabled: options.tunnelPreview !== false, debug });
 
     if (options.webPush) {
       await mutateState((state) => {
@@ -334,7 +336,18 @@ export default Plugin.define({
         if (!sessionID) return {};
         const state = await readState();
         const entry = state.previews?.[sessionID];
-        return compact({ url: entry?.url, title: entry?.title } as any);
+        if (!entry?.url) return {};
+        const active = previewTunnels.activeUrl(sessionID, entry.url);
+        if (!active && options.tunnelPreview !== false) {
+          // Auto-upgrade existing previews — or reconnect after a restart — in the background.
+          void previewTunnels
+            .ensure(sessionID, entry.url)
+            .then((tunnelUrl) => {
+              if (tunnelUrl) emitUpdated("preview");
+            })
+            .catch(() => {});
+        }
+        return compact({ url: active ?? entry.url, title: entry.title } as any);
       },
       setPreview: async (input: unknown) => {
         const data = (input ?? {}) as { sessionID?: string; url?: string; title?: string };
@@ -346,12 +359,18 @@ export default Plugin.define({
           state.previews[data.sessionID!] = compact({ url, title, at: Date.now() });
           trimState(state, options.maxDeliverables, options.maxChanges);
         });
+        let publicUrl = url;
+        if (options.tunnelPreview !== false) {
+          const tunnelUrl = await previewTunnels.ensure(data.sessionID, url).catch(() => null);
+          if (tunnelUrl) publicUrl = tunnelUrl;
+        }
         emitUpdated("preview");
-        return compact({ ok: true, url, title } as any);
+        return compact({ ok: true, url: publicUrl, title } as any);
       },
       clearPreview: async (input: unknown) => {
         const { sessionID } = (input ?? {}) as { sessionID?: string };
         if (!sessionID) return { ok: false };
+        await previewTunnels.close(sessionID).catch(() => {});
         await mutateState((state) => {
           if (state.previews) delete state.previews[sessionID];
         });
@@ -576,13 +595,34 @@ export default Plugin.define({
             state.previews[sessionID] = compact({ url, title, at: Date.now() });
             trimState(state, options.maxDeliverables, options.maxChanges);
           });
+          let tunnelUrl: string | null = null;
+          if (options.tunnelPreview !== false) {
+            try {
+              tunnelUrl = await previewTunnels.ensure(sessionID, url);
+            } catch {
+              tunnelUrl = null;
+            }
+          }
           emitUpdated("preview");
+          if (tunnelUrl) {
+            return {
+              content:
+                `Live preview ready over HTTPS: ${tunnelUrl} — routed through this computer's OpenTunnel tunnel, so it opens ` +
+                `in Pocket's Live viewer on the phone from any network (with HMR live reload). ` +
+                `The route is temporary and closes when the preview changes or OpenCode stops.`,
+              metadata: { url: tunnelUrl, target: url, title, tunneled: true },
+            };
+          }
+          const blocked = previewTunnels.lastError(sessionID) === "blocked-host";
           return {
             content:
-              `Live preview set for this chat: ${url}. The user now sees a Live button at the top of this chat in Pocket ` +
-              `(on their phone, localhost is replaced with this computer's LAN address automatically). ` +
-              `If the page is not reachable from the phone, make sure the dev server listens on 0.0.0.0.`,
-            metadata: { url, title },
+              `Live preview set for this chat: ${url}. The user sees a Live button at the top of this chat in Pocket ` +
+              `(on their phone, localhost is replaced with this computer's LAN address; no HTTPS tunnel was available). ` +
+              (blocked
+                ? `The dev server rejected the tunnel host — allow ".opentunnel.xyz" in its allowed hosts (Vite: server.allowedHosts) and call pocket.preview again. `
+                : "") +
+              `If the page is not reachable from the phone, make sure the dev server listens on 0.0.0.0 and that the phone is on the same Wi-Fi.`,
+            metadata: { url, target: url, title, tunneled: false },
           };
         },
       });
@@ -791,6 +831,7 @@ export default Plugin.define({
 
     return () => {
       controller.abort();
+      void previewTunnels.dispose();
     };
   },
 });

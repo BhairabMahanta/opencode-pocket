@@ -3478,6 +3478,10 @@ h3 {
   justify-content: center;
   margin-top: 4px;
 }
+.pv-fallback-actions .btn,
+a.pv-icon {
+  text-decoration: none;
+}
 .pv-note {
   color: var(--muted);
   font-size: 12px;

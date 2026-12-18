@@ -164,6 +164,7 @@ export function normalizeOptions(raw: unknown): PocketOptions {
     pwaUrl: HOSTED_PWA_URL,
     webPush: true,
     nativePush: true,
+    tunnelPreview: true,
     notify: "changes",
     maxDeliverables: 300,
     maxChanges: 500,
@@ -184,6 +185,7 @@ export function normalizeOptions(raw: unknown): PocketOptions {
     pwaUrl,
     webPush: typeof o.webPush === "boolean" ? o.webPush : defaults.webPush,
     nativePush: typeof o.nativePush === "boolean" ? o.nativePush : defaults.nativePush,
+    tunnelPreview: typeof o.tunnelPreview === "boolean" ? o.tunnelPreview : defaults.tunnelPreview,
     notify,
     maxDeliverables:
       typeof o.maxDeliverables === "number" && o.maxDeliverables > 0

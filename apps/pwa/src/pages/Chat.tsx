@@ -124,6 +124,7 @@ const CHAT_EVENTS = [
   "session.compaction.ended",
   "session.compaction.failed",
   "rpc.pocket.updated",
+  "session.idle",
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -467,6 +468,7 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerDraft, setViewerDraft] = useState("");
   const [frameNonce, setFrameNonce] = useState(0);
+  const [streamNonce, setStreamNonce] = useState(0);
 
   const liveRef = useRef<Record<string, string>>({});
   const liveFlushTimer = useRef<number | undefined>(undefined);
@@ -476,6 +478,9 @@ export function ChatSessionPage({ id }: { id: string }) {
   const pocketCommandRef = useRef<(name: string, args: string) => Promise<boolean>>(async () => false);
   const sideReqRef = useRef(0);
   const prevBusyRef = useRef(false);
+  const busySinceRef = useRef(0);
+  const pollBusyRef = useRef(false);
+  const wakeTimer = useRef<number | undefined>(undefined);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const mountedRef = useRef(true);
@@ -507,11 +512,25 @@ export function ChatSessionPage({ id }: { id: string }) {
     setModelOpen(false);
   }, [id]);
 
+  useEffect(() => {
+    if (busy) {
+      if (!busySinceRef.current) busySinceRef.current = Date.now();
+    } else {
+      busySinceRef.current = 0;
+    }
+  }, [busy]);
+
   const refreshSessionInfo = useCallback(async () => {
     if (offline) return;
     try {
       const info = await api.session(id);
-      if (mountedRef.current) setSession(info);
+      if (!mountedRef.current) return;
+      setSession(info);
+      // If the server already finished the turn while our event stream was asleep, stop showing "working".
+      if (!isBusySession(info) && busySinceRef.current && Date.now() - busySinceRef.current > 3500) {
+        setBusy(false);
+        busySinceRef.current = 0;
+      }
     } catch {
       // ignore
     }
@@ -685,6 +704,14 @@ export function ChatSessionPage({ id }: { id: string }) {
     const connect = async () => {
       try {
         await api.eventStream(CHAT_EVENTS, controller.signal, {
+          onOpen: () => {
+            // Catch up on anything missed while disconnected (phone sleep, tunnel drop, reconnect).
+            scheduleTimelineRefresh(60);
+            void refreshSessionInfo();
+            void refreshPermissions();
+            scheduleUsageRefresh(150);
+            void refreshPreview();
+          },
           onEvent: (event) => {
             const type: string = event?.type ?? "";
             const data = event?.data ?? {};
@@ -717,6 +744,7 @@ export function ChatSessionPage({ id }: { id: string }) {
               case "session.execution.failed":
               case "session.execution.interrupted":
                 setBusy(false);
+                busySinceRef.current = 0;
                 liveRef.current = {};
                 setLive({});
                 scheduleTimelineRefresh(180);
@@ -749,6 +777,15 @@ export function ChatSessionPage({ id }: { id: string }) {
                 break;
               case "rpc.pocket.updated":
                 void refreshPreview();
+                break;
+              case "session.idle":
+                setBusy(false);
+                busySinceRef.current = 0;
+                liveRef.current = {};
+                setLive({});
+                scheduleTimelineRefresh(160);
+                void refreshSessionInfo();
+                scheduleUsageRefresh(250);
                 break;
               case "session.inbox.delivered":
               case "session.inbox.enqueued":
@@ -791,7 +828,73 @@ export function ChatSessionPage({ id }: { id: string }) {
       if (usageTimer.current) window.clearTimeout(usageTimer.current);
       if (liveFlushTimer.current) window.clearTimeout(liveFlushTimer.current);
     };
-  }, [api, id, offline, blocked, refreshSessionInfo, refreshPreview, scheduleTimelineRefresh, scheduleUsageRefresh, toast]);
+  }, [api, id, offline, blocked, refreshSessionInfo, refreshPreview, refreshPermissions, scheduleTimelineRefresh, scheduleUsageRefresh, toast, streamNonce]);
+
+  // Safety-net polling while this chat is open: catches missed SSE events after phone sleep, tunnel drops or
+  // background throttling. Polls faster during a turn and slowly while idle; only while the page is visible.
+  useEffect(() => {
+    if (offline || blocked || loading || error) return;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || pollBusyRef.current || document.visibilityState !== "visible") return;
+      pollBusyRef.current = true;
+      try {
+        await refreshTimeline();
+        if (cancelled || !mountedRef.current) return;
+        const info = await api.session(id).catch(() => null);
+        if (!info || cancelled || !mountedRef.current) return;
+        setSession((prev) => (prev ? { ...prev, ...info } : info));
+        const serverBusy = isBusySession(info);
+        if (!serverBusy && busySinceRef.current && Date.now() - busySinceRef.current > 3500) {
+          setBusy(false);
+          busySinceRef.current = 0;
+          liveRef.current = {};
+          setLive({});
+          scheduleUsageRefresh(120);
+          void refreshPermissions();
+        } else if (serverBusy && !busy) {
+          setBusy(true);
+        }
+      } finally {
+        pollBusyRef.current = false;
+      }
+    };
+    const timer = window.setInterval(() => void tick(), busy ? 2500 : 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [api, id, offline, blocked, loading, error, busy, refreshTimeline, refreshPermissions, scheduleUsageRefresh]);
+
+  // When the app comes back to the foreground (or regains network), refresh everything and open a fresh
+  // event stream — a suspended mobile SSE connection can otherwise stay silently dead for minutes.
+  useEffect(() => {
+    const wake = () => {
+      if (offline || blocked) return;
+      if (document.visibilityState === "hidden") return;
+      void refreshTimeline();
+      void refreshSessionInfo();
+      void refreshPermissions();
+      scheduleUsageRefresh(80);
+      void refreshPreview();
+      if (wakeTimer.current) window.clearTimeout(wakeTimer.current);
+      wakeTimer.current = window.setTimeout(() => {
+        if (mountedRef.current) setStreamNonce((value) => value + 1);
+      }, 350);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") wake();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", wake);
+    window.addEventListener("online", wake);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", wake);
+      window.removeEventListener("online", wake);
+      if (wakeTimer.current) window.clearTimeout(wakeTimer.current);
+    };
+  }, [offline, blocked, refreshTimeline, refreshSessionInfo, refreshPermissions, scheduleUsageRefresh, refreshPreview]);
 
   // Keep the newest content in view when the user is already near the bottom.
   const liveText = Object.values(live).join("");
@@ -1030,6 +1133,7 @@ export function ChatSessionPage({ id }: { id: string }) {
         try {
           await api.compactSession(id);
           setBusy(true);
+          busySinceRef.current = Date.now();
           toast("Compacting context…");
           scheduleTimelineRefresh(400);
           scheduleUsageRefresh(700);
@@ -1666,15 +1770,16 @@ export function ChatSessionPage({ id }: { id: string }) {
             >
               <Icon name="refresh" size={18} />
             </button>
-            <button
-              type="button"
+            <a
               className="icon-btn bordered pv-icon"
-              onClick={() => window.open(previewTargetUrl, "_blank", "noopener,noreferrer")}
+              href={previewTargetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               aria-label="Open in browser"
               title="Open in browser"
             >
               <Icon name="external" size={18} />
-            </button>
+            </a>
           </header>
           <div className="pv-status">
             <span className={`pv-status-dot${busy ? " busy" : ""}`} aria-hidden="true" />
@@ -1712,13 +1817,20 @@ export function ChatSessionPage({ id }: { id: string }) {
               )}
               <div className="pv-fallback-url">{previewTargetUrl}</div>
               <div className="pv-fallback-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => window.open(previewTargetUrl, "_blank", "noopener,noreferrer")}
-                >
+                <a className="btn btn-primary" href={previewTargetUrl} target="_blank" rel="noopener noreferrer">
                   <Icon name="external" size={18} />
                   Open in browser
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={async () => {
+                    const ok = await copyText(previewTargetUrl);
+                    toast(ok ? "Link copied" : "Could not copy link");
+                  }}
+                >
+                  <Icon name="copy" size={16} />
+                  Copy link
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setFrameNonce((value) => value + 1)}>
                   <Icon name="refresh" size={17} />
@@ -1727,7 +1839,8 @@ export function ChatSessionPage({ id }: { id: string }) {
               </div>
               <p className="pv-note">
                 If it doesn't load, make sure your phone is on the same Wi-Fi as your computer and the dev server listens on 0.0.0.0
-                (e.g. <code>npm run dev -- --host</code>). On mobile data the dev server needs its own tunnel.
+                (e.g. <code>npm run dev -- --host</code>). For previews that work anywhere — and inside Pocket itself — use an HTTPS
+                URL (for example an OpenTunnel address, which Pocket creates automatically when one is available).
               </p>
               {pluginPreview?.url && manualPreview && (
                 <button

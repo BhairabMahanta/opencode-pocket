@@ -1,4 +1,4 @@
-// opencode-pocket v0.3.0
+// opencode-pocket v0.4.0
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -13,6 +13,10 @@ var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require
 });
 var __commonJS = (cb, mod) => function __require2() {
   return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -3157,7 +3161,7 @@ var require_buffer = __commonJS({
       const isCompatible = typeof data === "object" && data.constructor.name === "EncoderBuffer" && typeof data.length === "number" && typeof data.join === "function";
       return isCompatible;
     };
-    EncoderBuffer.prototype.join = function join(out, offset) {
+    EncoderBuffer.prototype.join = function join2(out, offset) {
       if (!out)
         out = Buffer2.alloc(this.length);
       if (!offset)
@@ -3796,7 +3800,7 @@ var require_der2 = __commonJS({
     var inherits = require_inherits();
     var Buffer2 = require_safer().Buffer;
     var Node = require_node();
-    var der = require_der();
+    var der2 = require_der();
     function DEREncoder(entity) {
       this.enc = "der";
       this.name = entity.name;
@@ -3815,20 +3819,20 @@ var require_der2 = __commonJS({
     DERNode.prototype._encodeComposite = function encodeComposite(tag, primitive, cls, content) {
       const encodedTag = encodeTag(tag, primitive, cls, this.reporter);
       if (content.length < 128) {
-        const header2 = Buffer2.alloc(2);
-        header2[0] = encodedTag;
-        header2[1] = content.length;
-        return this._createEncoderBuffer([header2, content]);
+        const header3 = Buffer2.alloc(2);
+        header3[0] = encodedTag;
+        header3[1] = content.length;
+        return this._createEncoderBuffer([header3, content]);
       }
       let lenOctets = 1;
       for (let i = content.length; i >= 256; i >>= 8)
         lenOctets++;
-      const header = Buffer2.alloc(1 + 1 + lenOctets);
-      header[0] = encodedTag;
-      header[1] = 128 | lenOctets;
+      const header2 = Buffer2.alloc(1 + 1 + lenOctets);
+      header2[0] = encodedTag;
+      header2[1] = 128 | lenOctets;
       for (let i = 1 + lenOctets, j = content.length; j > 0; i--, j >>= 8)
-        header[i] = j & 255;
-      return this._createEncoderBuffer([header, content]);
+        header2[i] = j & 255;
+      return this._createEncoderBuffer([header2, content]);
     };
     DERNode.prototype._encodeStr = function encodeStr(str, tag) {
       if (tag === "bitstr") {
@@ -4004,8 +4008,8 @@ var require_der2 = __commonJS({
         tag = "seq";
       else if (tag === "setof")
         tag = "set";
-      if (der.tagByName.hasOwnProperty(tag))
-        res = der.tagByName[tag];
+      if (der2.tagByName.hasOwnProperty(tag))
+        res = der2.tagByName[tag];
       else if (typeof tag === "number" && (tag | 0) === tag)
         res = tag;
       else
@@ -4014,7 +4018,7 @@ var require_der2 = __commonJS({
         return reporter.error("Multi-octet tag encoding unsupported");
       if (!primitive)
         res |= 32;
-      res |= der.tagClassByName[cls || "universal"] << 6;
+      res |= der2.tagClassByName[cls || "universal"] << 6;
       return res;
     }
   }
@@ -4062,7 +4066,7 @@ var require_der3 = __commonJS({
     var bignum = require_bn();
     var DecoderBuffer = require_buffer().DecoderBuffer;
     var Node = require_node();
-    var der = require_der();
+    var der2 = require_der();
     function DERDecoder(entity) {
       this.enc = "der";
       this.name = entity.name;
@@ -4278,7 +4282,7 @@ var require_der3 = __commonJS({
       let tag = buf.readUInt8(fail);
       if (buf.isError(tag))
         return tag;
-      const cls = der.tagClass[tag >> 6];
+      const cls = der2.tagClass[tag >> 6];
       const primitive = (tag & 32) === 0;
       if ((tag & 31) === 31) {
         let oct = tag;
@@ -4293,7 +4297,7 @@ var require_der3 = __commonJS({
       } else {
         tag &= 31;
       }
-      const tagStr = der.tag[tag];
+      const tagStr = der2.tag[tag];
       return {
         cls,
         primitive,
@@ -4341,7 +4345,7 @@ var require_pem2 = __commonJS({
     module.exports = PEMDecoder;
     PEMDecoder.prototype.decode = function decode(data, options) {
       const lines = data.toString().split(/[\r\n]+/g);
-      const label = options.label.toUpperCase();
+      const label2 = options.label.toUpperCase();
       const re = /^-----(BEGIN|END) ([^-]+)-----$/;
       let start = -1;
       let end = -1;
@@ -4349,7 +4353,7 @@ var require_pem2 = __commonJS({
         const match = lines[i].match(re);
         if (match === null)
           continue;
-        if (match[2] !== label)
+        if (match[2] !== label2)
           continue;
         if (start === -1) {
           if (match[1] !== "BEGIN")
@@ -4363,7 +4367,7 @@ var require_pem2 = __commonJS({
         }
       }
       if (start === -1 || end === -1)
-        throw new Error("PEM section not found for: " + label);
+        throw new Error("PEM section not found for: " + label2);
       const base64 = lines.slice(start + 1, end).join("");
       base64.replace(/[^a-z0-9+/=]+/gi, "");
       const input = Buffer2.from(base64, "base64");
@@ -4538,7 +4542,7 @@ var require_safe_buffer = __commonJS({
 var require_data_stream = __commonJS({
   "../../node_modules/jws/lib/data-stream.js"(exports, module) {
     var Buffer2 = require_safe_buffer().Buffer;
-    var Stream = __require("stream");
+    var Stream3 = __require("stream");
     var util = __require("util");
     function DataStream(data) {
       this.buffer = null;
@@ -4565,7 +4569,7 @@ var require_data_stream = __commonJS({
       }
       throw new TypeError("Unexpected data type (" + typeof data + ")");
     }
-    util.inherits(DataStream, Stream);
+    util.inherits(DataStream, Stream3);
     DataStream.prototype.write = function write(data) {
       this.buffer = Buffer2.concat([this.buffer, Buffer2.from(data)]);
       this.emit("data", data);
@@ -4784,14 +4788,14 @@ var require_buffer_equal_constant_time = __commonJS({
 var require_jwa = __commonJS({
   "../../node_modules/jwa/index.js"(exports, module) {
     var Buffer2 = require_safe_buffer().Buffer;
-    var crypto2 = __require("crypto");
+    var crypto4 = __require("crypto");
     var formatEcdsa = require_ecdsa_sig_formatter();
     var util = __require("util");
     var MSG_INVALID_ALGORITHM = '"%s" is not a valid algorithm.\n  Supported algorithms are:\n  "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512" and "none".';
     var MSG_INVALID_SECRET = "secret must be a string or buffer";
     var MSG_INVALID_VERIFIER_KEY = "key must be a string or a buffer";
     var MSG_INVALID_SIGNER_KEY = "key must be a string, a buffer or an object";
-    var supportsKeyObjects = typeof crypto2.createPublicKey === "function";
+    var supportsKeyObjects = typeof crypto4.createPublicKey === "function";
     if (supportsKeyObjects) {
       MSG_INVALID_VERIFIER_KEY += " or a KeyObject";
       MSG_INVALID_SECRET += "or a KeyObject";
@@ -4881,17 +4885,17 @@ var require_jwa = __commonJS({
       return function sign(thing, secret) {
         checkIsSecretKey(secret);
         thing = normalizeInput(thing);
-        var hmac = crypto2.createHmac("sha" + bits, secret);
+        var hmac = crypto4.createHmac("sha" + bits, secret);
         var sig = (hmac.update(thing), hmac.digest("base64"));
         return fromBase64(sig);
       };
     }
     var bufferEqual;
-    var timingSafeEqual = "timingSafeEqual" in crypto2 ? function timingSafeEqual2(a, b) {
+    var timingSafeEqual = "timingSafeEqual" in crypto4 ? function timingSafeEqual2(a, b) {
       if (a.byteLength !== b.byteLength) {
         return false;
       }
-      return crypto2.timingSafeEqual(a, b);
+      return crypto4.timingSafeEqual(a, b);
     } : function timingSafeEqual2(a, b) {
       if (!bufferEqual) {
         bufferEqual = require_buffer_equal_constant_time();
@@ -4908,7 +4912,7 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto2.createSign("RSA-SHA" + bits);
+        var signer = crypto4.createSign("RSA-SHA" + bits);
         var sig = (signer.update(thing), signer.sign(privateKey, "base64"));
         return fromBase64(sig);
       };
@@ -4918,7 +4922,7 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto2.createVerify("RSA-SHA" + bits);
+        var verifier = crypto4.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify(publicKey, signature, "base64");
       };
@@ -4927,11 +4931,11 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto2.createSign("RSA-SHA" + bits);
+        var signer = crypto4.createSign("RSA-SHA" + bits);
         var sig = (signer.update(thing), signer.sign({
           key: privateKey,
-          padding: crypto2.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto2.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto4.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto4.constants.RSA_PSS_SALTLEN_DIGEST
         }, "base64"));
         return fromBase64(sig);
       };
@@ -4941,12 +4945,12 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto2.createVerify("RSA-SHA" + bits);
+        var verifier = crypto4.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify({
           key: publicKey,
-          padding: crypto2.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto2.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto4.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto4.constants.RSA_PSS_SALTLEN_DIGEST
         }, signature, "base64");
       };
     }
@@ -5024,25 +5028,25 @@ var require_sign_stream = __commonJS({
     var Buffer2 = require_safe_buffer().Buffer;
     var DataStream = require_data_stream();
     var jwa = require_jwa();
-    var Stream = __require("stream");
+    var Stream3 = __require("stream");
     var toString = require_tostring();
     var util = __require("util");
     function base64url(string, encoding) {
       return Buffer2.from(string, encoding).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     }
-    function jwsSecuredInput(header, payload, encoding) {
+    function jwsSecuredInput(header2, payload, encoding) {
       encoding = encoding || "utf8";
-      var encodedHeader = base64url(toString(header), "binary");
+      var encodedHeader = base64url(toString(header2), "binary");
       var encodedPayload = base64url(toString(payload), encoding);
       return util.format("%s.%s", encodedHeader, encodedPayload);
     }
     function jwsSign(opts) {
-      var header = opts.header;
+      var header2 = opts.header;
       var payload = opts.payload;
       var secretOrKey = opts.secret || opts.privateKey;
       var encoding = opts.encoding;
-      var algo = jwa(header.alg);
-      var securedInput = jwsSecuredInput(header, payload, encoding);
+      var algo = jwa(header2.alg);
+      var securedInput = jwsSecuredInput(header2, payload, encoding);
       var signature = algo.sign(securedInput, secretOrKey);
       return util.format("%s.%s", securedInput, signature);
     }
@@ -5068,7 +5072,7 @@ var require_sign_stream = __commonJS({
           this.sign();
       }.bind(this));
     }
-    util.inherits(SignStream, Stream);
+    util.inherits(SignStream, Stream3);
     SignStream.prototype.sign = function sign() {
       try {
         var signature = jwsSign({
@@ -5099,7 +5103,7 @@ var require_verify_stream = __commonJS({
     var Buffer2 = require_safe_buffer().Buffer;
     var DataStream = require_data_stream();
     var jwa = require_jwa();
-    var Stream = __require("stream");
+    var Stream3 = __require("stream");
     var toString = require_tostring();
     var util = __require("util");
     var JWS_REGEX = /^[a-zA-Z0-9\-_]+?\.[a-zA-Z0-9\-_]+?\.([a-zA-Z0-9\-_]+)?$/;
@@ -5150,14 +5154,14 @@ var require_verify_stream = __commonJS({
       jwsSig = toString(jwsSig);
       if (!isValidJws(jwsSig))
         return null;
-      var header = headerFromJWS(jwsSig);
-      if (!header)
+      var header2 = headerFromJWS(jwsSig);
+      if (!header2)
         return null;
       var payload = payloadFromJWS(jwsSig);
-      if (header.typ === "JWT" || opts.json)
+      if (header2.typ === "JWT" || opts.json)
         payload = JSON.parse(payload, opts.encoding);
       return {
-        header,
+        header: header2,
         payload,
         signature: signatureFromJWS(jwsSig)
       };
@@ -5185,7 +5189,7 @@ var require_verify_stream = __commonJS({
           this.verify();
       }.bind(this));
     }
-    util.inherits(VerifyStream, Stream);
+    util.inherits(VerifyStream, Stream3);
     VerifyStream.prototype.verify = function verify() {
       try {
         var valid = jwsVerify(this.signature.buffer, this.algorithm, this.key.buffer);
@@ -5277,7 +5281,7 @@ var require_urlsafe_base64_helper = __commonJS({
 var require_vapid_helper = __commonJS({
   "../../node_modules/web-push/src/vapid-helper.js"(exports, module) {
     "use strict";
-    var crypto2 = __require("crypto");
+    var crypto4 = __require("crypto");
     var asn1 = require_asn1();
     var jws = require_jws();
     var { URL: URL2 } = __require("url");
@@ -5304,7 +5308,7 @@ var require_vapid_helper = __commonJS({
       });
     }
     function generateVAPIDKeys() {
-      const curve = crypto2.createECDH("prime256v1");
+      const curve = crypto4.createECDH("prime256v1");
       curve.generateKeys();
       let publicKeyBuffer = curve.getPublicKey();
       let privateKeyBuffer = curve.getPrivateKey();
@@ -5411,7 +5415,7 @@ var require_vapid_helper = __commonJS({
       } else {
         expiration = getFutureExpirationTimestamp(DEFAULT_EXPIRATION_SECONDS);
       }
-      const header = {
+      const header2 = {
         typ: "JWT",
         alg: "ES256"
       };
@@ -5421,7 +5425,7 @@ var require_vapid_helper = __commonJS({
         sub: subject
       };
       const jwt = jws.sign({
-        header,
+        header: header2,
         payload: jwtPayload,
         privateKey: toPEM(privateKey)
       });
@@ -5454,7 +5458,7 @@ var require_vapid_helper = __commonJS({
 var require_ece = __commonJS({
   "../../node_modules/http_ece/ece.js"(exports, module) {
     "use strict";
-    var crypto2 = __require("crypto");
+    var crypto4 = __require("crypto");
     var AES_GCM = "aes-128-gcm";
     var PAD_SIZE = { "aes128gcm": 1, "aesgcm": 2 };
     var TAG_LENGTH = 16;
@@ -5481,7 +5485,7 @@ var require_ece = __commonJS({
       return b;
     }
     function HMAC_hash(key, input) {
-      var hmac = crypto2.createHmac("sha256", key);
+      var hmac = crypto4.createHmac("sha256", key);
       hmac.update(input);
       return hmac.digest();
     }
@@ -5521,22 +5525,22 @@ var require_ece = __commonJS({
       b.writeUIntBE(buffer.length, 0, 2);
       return b;
     }
-    function extractDH(header, mode) {
-      var key = header.privateKey;
+    function extractDH(header2, mode) {
+      var key = header2.privateKey;
       var senderPubKey, receiverPubKey;
       if (mode === MODE_ENCRYPT) {
         senderPubKey = key.getPublicKey();
-        receiverPubKey = header.dh;
+        receiverPubKey = header2.dh;
       } else if (mode === MODE_DECRYPT) {
-        senderPubKey = header.dh;
+        senderPubKey = header2.dh;
         receiverPubKey = key.getPublicKey();
       } else {
         throw new Error("Unknown mode only " + MODE_ENCRYPT + " and " + MODE_DECRYPT + " supported");
       }
       return {
-        secret: key.computeSecret(header.dh),
+        secret: key.computeSecret(header2.dh),
         context: Buffer.concat([
-          Buffer.from(header.keylabel, "ascii"),
+          Buffer.from(header2.keylabel, "ascii"),
           Buffer.from([0]),
           lengthPrefix(receiverPubKey),
           // user agent
@@ -5545,26 +5549,26 @@ var require_ece = __commonJS({
         ])
       };
     }
-    function extractSecretAndContext(header, mode) {
+    function extractSecretAndContext(header2, mode) {
       var result = { secret: null, context: Buffer.alloc(0) };
-      if (header.key) {
-        result.secret = header.key;
+      if (header2.key) {
+        result.secret = header2.key;
         if (result.secret.length !== KEY_LENGTH) {
           throw new Error("An explicit key must be " + KEY_LENGTH + " bytes");
         }
-      } else if (header.dh) {
-        result = extractDH(header, mode);
-      } else if (typeof header.keyid !== void 0) {
-        result.secret = header.keymap[header.keyid];
+      } else if (header2.dh) {
+        result = extractDH(header2, mode);
+      } else if (typeof header2.keyid !== void 0) {
+        result.secret = header2.keymap[header2.keyid];
       }
       if (!result.secret) {
         throw new Error("Unable to determine key");
       }
       keylog("secret", result.secret);
       keylog("context", result.context);
-      if (header.authSecret) {
+      if (header2.authSecret) {
         result.secret = HKDF(
-          header.authSecret,
+          header2.authSecret,
           result.secret,
           info("auth", Buffer.alloc(0)),
           SHA_256_LENGTH
@@ -5573,18 +5577,18 @@ var require_ece = __commonJS({
       }
       return result;
     }
-    function webpushSecret(header, mode) {
-      if (!header.authSecret) {
+    function webpushSecret(header2, mode) {
+      if (!header2.authSecret) {
         throw new Error("No authentication secret for webpush");
       }
-      keylog("authsecret", header.authSecret);
+      keylog("authsecret", header2.authSecret);
       var remotePubKey, senderPubKey, receiverPubKey;
       if (mode === MODE_ENCRYPT) {
-        senderPubKey = header.privateKey.getPublicKey();
-        remotePubKey = receiverPubKey = header.dh;
+        senderPubKey = header2.privateKey.getPublicKey();
+        remotePubKey = receiverPubKey = header2.dh;
       } else if (mode === MODE_DECRYPT) {
-        remotePubKey = senderPubKey = header.keyid;
-        receiverPubKey = header.privateKey.getPublicKey();
+        remotePubKey = senderPubKey = header2.keyid;
+        receiverPubKey = header2.privateKey.getPublicKey();
       } else {
         throw new Error("Unknown mode only " + MODE_ENCRYPT + " and " + MODE_DECRYPT + " supported");
       }
@@ -5594,8 +5598,8 @@ var require_ece = __commonJS({
       return keylog(
         "secret dh",
         HKDF(
-          header.authSecret,
-          header.privateKey.computeSecret(remotePubKey),
+          header2.authSecret,
+          header2.privateKey.computeSecret(remotePubKey),
           Buffer.concat([
             Buffer.from("WebPush: info\0"),
             receiverPubKey,
@@ -5605,51 +5609,51 @@ var require_ece = __commonJS({
         )
       );
     }
-    function extractSecret(header, mode, keyLookupCallback) {
+    function extractSecret(header2, mode, keyLookupCallback) {
       if (keyLookupCallback) {
         if (!isFunction(keyLookupCallback)) {
           throw new Error("Callback is not a function");
         }
       }
-      if (header.key) {
-        if (header.key.length !== KEY_LENGTH) {
+      if (header2.key) {
+        if (header2.key.length !== KEY_LENGTH) {
           throw new Error("An explicit key must be " + KEY_LENGTH + " bytes");
         }
-        return keylog("secret key", header.key);
+        return keylog("secret key", header2.key);
       }
-      if (!header.privateKey) {
+      if (!header2.privateKey) {
         if (!keyLookupCallback) {
-          var key = header.keymap && header.keymap[header.keyid];
+          var key = header2.keymap && header2.keymap[header2.keyid];
         } else {
-          var key = keyLookupCallback(header.keyid);
+          var key = keyLookupCallback(header2.keyid);
         }
         if (!key) {
-          throw new Error('No saved key (keyid: "' + header.keyid + '")');
+          throw new Error('No saved key (keyid: "' + header2.keyid + '")');
         }
         return key;
       }
-      return webpushSecret(header, mode);
+      return webpushSecret(header2, mode);
     }
-    function deriveKeyAndNonce(header, mode, lookupKeyCallback) {
-      if (!header.salt) {
-        throw new Error("must include a salt parameter for " + header.version);
+    function deriveKeyAndNonce(header2, mode, lookupKeyCallback) {
+      if (!header2.salt) {
+        throw new Error("must include a salt parameter for " + header2.version);
       }
       var keyInfo;
       var nonceInfo;
       var secret;
-      if (header.version === "aesgcm") {
-        var s = extractSecretAndContext(header, mode, lookupKeyCallback);
+      if (header2.version === "aesgcm") {
+        var s = extractSecretAndContext(header2, mode, lookupKeyCallback);
         keyInfo = info("aesgcm", s.context);
         nonceInfo = info("nonce", s.context);
         secret = s.secret;
-      } else if (header.version === "aes128gcm") {
+      } else if (header2.version === "aes128gcm") {
         keyInfo = Buffer.from("Content-Encoding: aes128gcm\0");
         nonceInfo = Buffer.from("Content-Encoding: nonce\0");
-        secret = extractSecret(header, mode, lookupKeyCallback);
+        secret = extractSecret(header2, mode, lookupKeyCallback);
       } else {
-        throw new Error("Unable to set context for mode " + header.version);
+        throw new Error("Unable to set context for mode " + header2.version);
       }
-      var prk = HKDF_extract(header.salt, secret);
+      var prk = HKDF_extract(header2.salt, secret);
       var result = {
         key: HKDF_expand(prk, keyInfo, KEY_LENGTH),
         nonce: HKDF_expand(prk, nonceInfo, NONCE_LENGTH)
@@ -5659,44 +5663,44 @@ var require_ece = __commonJS({
       return result;
     }
     function parseParams(params) {
-      var header = {};
-      header.version = params.version || "aes128gcm";
-      header.rs = parseInt(params.rs, 10);
-      if (isNaN(header.rs)) {
-        header.rs = 4096;
+      var header2 = {};
+      header2.version = params.version || "aes128gcm";
+      header2.rs = parseInt(params.rs, 10);
+      if (isNaN(header2.rs)) {
+        header2.rs = 4096;
       }
-      var overhead = PAD_SIZE[header.version];
-      if (header.version === "aes128gcm") {
+      var overhead = PAD_SIZE[header2.version];
+      if (header2.version === "aes128gcm") {
         overhead += TAG_LENGTH;
       }
-      if (header.rs <= overhead) {
+      if (header2.rs <= overhead) {
         throw new Error("The rs parameter has to be greater than " + overhead);
       }
       if (params.salt) {
-        header.salt = decode(params.salt);
-        if (header.salt.length !== KEY_LENGTH) {
+        header2.salt = decode(params.salt);
+        if (header2.salt.length !== KEY_LENGTH) {
           throw new Error("The salt parameter must be " + KEY_LENGTH + " bytes");
         }
       }
-      header.keyid = params.keyid;
+      header2.keyid = params.keyid;
       if (params.key) {
-        header.key = decode(params.key);
+        header2.key = decode(params.key);
       } else {
-        header.privateKey = params.privateKey;
-        if (!header.privateKey) {
-          header.keymap = params.keymap;
+        header2.privateKey = params.privateKey;
+        if (!header2.privateKey) {
+          header2.keymap = params.keymap;
         }
-        if (header.version !== "aes128gcm") {
-          header.keylabel = params.keylabel || "P-256";
+        if (header2.version !== "aes128gcm") {
+          header2.keylabel = params.keylabel || "P-256";
         }
         if (params.dh) {
-          header.dh = decode(params.dh);
+          header2.dh = decode(params.dh);
         }
       }
       if (params.authSecret) {
-        header.authSecret = decode(params.authSecret);
+        header2.authSecret = decode(params.authSecret);
       }
-      return header;
+      return header2;
     }
     function generateNonce(base, counter) {
       var nonce = Buffer.from(base);
@@ -5706,11 +5710,11 @@ var require_ece = __commonJS({
       keylog("nonce" + counter, nonce);
       return nonce;
     }
-    function readHeader(buffer, header) {
+    function readHeader(buffer, header2) {
       var idsz = buffer.readUIntBE(20, 1);
-      header.salt = buffer.slice(0, KEY_LENGTH);
-      header.rs = buffer.readUIntBE(KEY_LENGTH, 4);
-      header.keyid = buffer.slice(21, 21 + idsz);
+      header2.salt = buffer.slice(0, KEY_LENGTH);
+      header2.rs = buffer.readUIntBE(KEY_LENGTH, 4);
+      header2.keyid = buffer.slice(21, 21 + idsz);
       return 21 + idsz;
     }
     function unpadLegacy(data, version) {
@@ -5746,35 +5750,35 @@ var require_ece = __commonJS({
       }
       throw new Error("all zero plaintext");
     }
-    function decryptRecord(key, counter, buffer, header, last) {
+    function decryptRecord(key, counter, buffer, header2, last) {
       keylog("decrypt", buffer);
       var nonce = generateNonce(key.nonce, counter);
-      var gcm = crypto2.createDecipheriv(AES_GCM, key.key, nonce);
+      var gcm = crypto4.createDecipheriv(AES_GCM, key.key, nonce);
       gcm.setAuthTag(buffer.slice(buffer.length - TAG_LENGTH));
       var data = gcm.update(buffer.slice(0, buffer.length - TAG_LENGTH));
       data = Buffer.concat([data, gcm.final()]);
       keylog("decrypted", data);
-      if (header.version !== "aes128gcm") {
-        return unpadLegacy(data, header.version);
+      if (header2.version !== "aes128gcm") {
+        return unpadLegacy(data, header2.version);
       }
       return unpad(data, last);
     }
     function decrypt(buffer, params, keyLookupCallback) {
-      var header = parseParams(params);
-      if (header.version === "aes128gcm") {
-        var headerLength = readHeader(buffer, header);
+      var header2 = parseParams(params);
+      if (header2.version === "aes128gcm") {
+        var headerLength = readHeader(buffer, header2);
         buffer = buffer.slice(headerLength);
       }
-      var key = deriveKeyAndNonce(header, MODE_DECRYPT, keyLookupCallback);
+      var key = deriveKeyAndNonce(header2, MODE_DECRYPT, keyLookupCallback);
       var start = 0;
       var result = Buffer.alloc(0);
-      var chunkSize = header.rs;
-      if (header.version !== "aes128gcm") {
+      var chunkSize = header2.rs;
+      if (header2.version !== "aes128gcm") {
         chunkSize += TAG_LENGTH;
       }
       for (var i = 0; start < buffer.length; ++i) {
         var end = start + chunkSize;
-        if (header.version !== "aes128gcm" && end === buffer.length) {
+        if (header2.version !== "aes128gcm" && end === buffer.length) {
           throw new Error("Truncated payload");
         }
         end = Math.min(end, buffer.length);
@@ -5785,7 +5789,7 @@ var require_ece = __commonJS({
           key,
           i,
           buffer.slice(start, end),
-          header,
+          header2,
           end >= buffer.length
         );
         result = Buffer.concat([result, block]);
@@ -5793,21 +5797,21 @@ var require_ece = __commonJS({
       }
       return result;
     }
-    function encryptRecord(key, counter, buffer, pad, header, last) {
+    function encryptRecord(key, counter, buffer, pad, header2, last) {
       keylog("encrypt", buffer);
       pad = pad || 0;
       var nonce = generateNonce(key.nonce, counter);
-      var gcm = crypto2.createCipheriv(AES_GCM, key.key, nonce);
+      var gcm = crypto4.createCipheriv(AES_GCM, key.key, nonce);
       var ciphertext = [];
-      var padSize = PAD_SIZE[header.version];
+      var padSize = PAD_SIZE[header2.version];
       var padding = Buffer.alloc(pad + padSize);
       padding.fill(0);
-      if (header.version !== "aes128gcm") {
+      if (header2.version !== "aes128gcm") {
         padding.writeUIntBE(pad, 0, padSize);
         keylog("padding", padding);
         ciphertext.push(gcm.update(padding));
         ciphertext.push(gcm.update(buffer));
-        if (!last && padding.length + buffer.length < header.rs) {
+        if (!last && padding.length + buffer.length < header2.rs) {
           throw new Error("Unable to pad to record size");
         }
       } else {
@@ -5824,54 +5828,54 @@ var require_ece = __commonJS({
       ciphertext.push(tag);
       return keylog("encrypted", Buffer.concat(ciphertext));
     }
-    function writeHeader(header) {
+    function writeHeader(header2) {
       var ints = Buffer.alloc(5);
-      var keyid = Buffer.from(header.keyid || []);
+      var keyid = Buffer.from(header2.keyid || []);
       if (keyid.length > 255) {
         throw new Error("keyid is too large");
       }
-      ints.writeUIntBE(header.rs, 0, 4);
+      ints.writeUIntBE(header2.rs, 0, 4);
       ints.writeUIntBE(keyid.length, 4, 1);
-      return Buffer.concat([header.salt, ints, keyid]);
+      return Buffer.concat([header2.salt, ints, keyid]);
     }
     function encrypt(buffer, params, keyLookupCallback) {
       if (!Buffer.isBuffer(buffer)) {
         throw new Error("buffer argument must be a Buffer");
       }
-      var header = parseParams(params);
-      if (!header.salt) {
-        header.salt = crypto2.randomBytes(KEY_LENGTH);
+      var header2 = parseParams(params);
+      if (!header2.salt) {
+        header2.salt = crypto4.randomBytes(KEY_LENGTH);
       }
       var result;
-      if (header.version === "aes128gcm") {
-        if (header.privateKey && !header.keyid) {
-          header.keyid = header.privateKey.getPublicKey();
+      if (header2.version === "aes128gcm") {
+        if (header2.privateKey && !header2.keyid) {
+          header2.keyid = header2.privateKey.getPublicKey();
         }
-        result = writeHeader(header);
+        result = writeHeader(header2);
       } else {
         result = Buffer.alloc(0);
       }
-      var key = deriveKeyAndNonce(header, MODE_ENCRYPT, keyLookupCallback);
+      var key = deriveKeyAndNonce(header2, MODE_ENCRYPT, keyLookupCallback);
       var start = 0;
-      var padSize = PAD_SIZE[header.version];
+      var padSize = PAD_SIZE[header2.version];
       var overhead = padSize;
-      if (header.version === "aes128gcm") {
+      if (header2.version === "aes128gcm") {
         overhead += TAG_LENGTH;
       }
       var pad = isNaN(parseInt(params.pad, 10)) ? 0 : parseInt(params.pad, 10);
       var counter = 0;
       var last = false;
       while (!last) {
-        var recordPad = Math.min(header.rs - overhead - 1, pad);
-        if (header.version !== "aes128gcm") {
+        var recordPad = Math.min(header2.rs - overhead - 1, pad);
+        if (header2.version !== "aes128gcm") {
           recordPad = Math.min((1 << padSize * 8) - 1, recordPad);
         }
         if (pad > 0 && recordPad === 0) {
           ++recordPad;
         }
         pad -= recordPad;
-        var end = start + header.rs - overhead - recordPad;
-        if (header.version !== "aes128gcm") {
+        var end = start + header2.rs - overhead - recordPad;
+        if (header2.version !== "aes128gcm") {
           last = end > buffer.length;
         } else {
           last = end >= buffer.length;
@@ -5882,7 +5886,7 @@ var require_ece = __commonJS({
           counter,
           buffer.slice(start, end),
           recordPad,
-          header,
+          header2,
           last
         );
         result = Buffer.concat([result, block]);
@@ -5905,7 +5909,7 @@ var require_ece = __commonJS({
 var require_encryption_helper = __commonJS({
   "../../node_modules/web-push/src/encryption-helper.js"(exports, module) {
     "use strict";
-    var crypto2 = __require("crypto");
+    var crypto4 = __require("crypto");
     var ece = require_ece();
     var encrypt = function(userPublicKey, userAuth, payload, contentEncoding) {
       if (!userPublicKey) {
@@ -5932,9 +5936,9 @@ var require_encryption_helper = __commonJS({
       if (typeof payload === "string" || payload instanceof String) {
         payload = Buffer.from(payload);
       }
-      const localCurve = crypto2.createECDH("prime256v1");
+      const localCurve = crypto4.createECDH("prime256v1");
       const localPublicKey = localCurve.generateKeys();
-      const salt = crypto2.randomBytes(16).toString("base64url");
+      const salt = crypto4.randomBytes(16).toString("base64url");
       const cipherText = ece.encrypt(payload, {
         version: contentEncoding,
         dh: userPublicKey,
@@ -6653,7 +6657,7 @@ var require_helpers = __commonJS({
     };
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.req = exports.json = exports.toBuffer = void 0;
-    var http = __importStar(__require("http"));
+    var http2 = __importStar(__require("http"));
     var https = __importStar(__require("https"));
     async function toBuffer(stream) {
       let length = 0;
@@ -6679,7 +6683,7 @@ var require_helpers = __commonJS({
     exports.json = json;
     function req(url, opts = {}) {
       const href = typeof url === "string" ? url : url.href;
-      const req2 = (href.startsWith("https:") ? https : http).request(url, opts);
+      const req2 = (href.startsWith("https:") ? https : http2).request(url, opts);
       const promise = new Promise((resolve, reject) => {
         req2.once("response", resolve).once("error", reject).end();
       });
@@ -6726,12 +6730,12 @@ var require_dist = __commonJS({
     };
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.Agent = void 0;
-    var net = __importStar(__require("net"));
-    var http = __importStar(__require("http"));
+    var net2 = __importStar(__require("net"));
+    var http2 = __importStar(__require("http"));
     var https_1 = __require("https");
     __exportStar(require_helpers(), exports);
     var INTERNAL = Symbol("AgentBaseInternalState");
-    var Agent = class extends http.Agent {
+    var Agent = class extends http2.Agent {
       constructor(opts) {
         super(opts);
         this[INTERNAL] = {};
@@ -6766,7 +6770,7 @@ var require_dist = __commonJS({
         if (!this.sockets[name]) {
           this.sockets[name] = [];
         }
-        const fakeSocket = new net.Socket({ writable: false });
+        const fakeSocket = new net2.Socket({ writable: false });
         this.sockets[name].push(fakeSocket);
         this.totalSocketCount++;
         return fakeSocket;
@@ -6803,7 +6807,7 @@ var require_dist = __commonJS({
         const fakeSocket = this.incrementSockets(name);
         Promise.resolve().then(() => this.connect(req, connectOpts)).then((socket) => {
           this.decrementSockets(name, fakeSocket);
-          if (socket instanceof http.Agent) {
+          if (socket instanceof http2.Agent) {
             try {
               return socket.addRequest(req, connectOpts);
             } catch (err) {
@@ -6903,16 +6907,16 @@ var require_parse_proxy_response = __commonJS({
           const statusCode = +firstLineParts[1];
           const statusText = firstLineParts.slice(2).join(" ");
           const headers = {};
-          for (const header of headerParts) {
-            if (!header)
+          for (const header2 of headerParts) {
+            if (!header2)
               continue;
-            const firstColon = header.indexOf(":");
+            const firstColon = header2.indexOf(":");
             if (firstColon === -1) {
               socket.destroy();
-              return reject(new Error(`Invalid header from proxy CONNECT response: "${header}"`));
+              return reject(new Error(`Invalid header from proxy CONNECT response: "${header2}"`));
             }
-            const key = header.slice(0, firstColon).toLowerCase();
-            const value = header.slice(firstColon + 1).trimStart();
+            const key = header2.slice(0, firstColon).toLowerCase();
+            const value = header2.slice(firstColon + 1).trimStart();
             const current = headers[key];
             if (typeof current === "string") {
               headers[key] = [current, value];
@@ -6978,7 +6982,7 @@ var require_dist2 = __commonJS({
     };
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.HttpsProxyAgent = void 0;
-    var net = __importStar(__require("net"));
+    var net2 = __importStar(__require("net"));
     var tls = __importStar(__require("tls"));
     var assert_1 = __importDefault(__require("assert"));
     var debug_1 = __importDefault(require_src());
@@ -6987,7 +6991,7 @@ var require_dist2 = __commonJS({
     var parse_proxy_response_1 = require_parse_proxy_response();
     var debug = (0, debug_1.default)("https-proxy-agent");
     var setServernameFromNonIpHost = (options) => {
-      if (options.servername === void 0 && options.host && !net.isIP(options.host)) {
+      if (options.servername === void 0 && options.host && !net2.isIP(options.host)) {
         return {
           ...options,
           servername: options.host
@@ -7027,10 +7031,10 @@ var require_dist2 = __commonJS({
           socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
         } else {
           debug("Creating `net.Socket`: %o", this.connectOpts);
-          socket = net.connect(this.connectOpts);
+          socket = net2.connect(this.connectOpts);
         }
         const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-        const host = net.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
+        const host = net2.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
         let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r
 `;
         if (proxy.username || proxy.password) {
@@ -7048,10 +7052,10 @@ var require_dist2 = __commonJS({
         const proxyResponsePromise = (0, parse_proxy_response_1.parseProxyResponse)(socket);
         socket.write(`${payload}\r
 `);
-        const { connect, buffered } = await proxyResponsePromise;
-        req.emit("proxyConnect", connect);
-        this.emit("proxyConnect", connect, req);
-        if (connect.statusCode === 200) {
+        const { connect: connect2, buffered } = await proxyResponsePromise;
+        req.emit("proxyConnect", connect2);
+        this.emit("proxyConnect", connect2, req);
+        if (connect2.statusCode === 200) {
           req.once("socket", resume);
           if (opts.secureEndpoint) {
             debug("Upgrading socket connection to TLS");
@@ -7063,7 +7067,7 @@ var require_dist2 = __commonJS({
           return socket;
         }
         socket.destroy();
-        const fakeSocket = new net.Socket({ writable: false });
+        const fakeSocket = new net2.Socket({ writable: false });
         fakeSocket.readable = true;
         req.once("socket", (s) => {
           debug("Replaying proxy buffer for failed request");
@@ -7176,8 +7180,8 @@ var require_web_push_lib = __commonJS({
         }
         if (options.headers) {
           extraHeaders = options.headers;
-          let duplicates = Object.keys(extraHeaders).filter(function(header) {
-            return typeof options[header] !== "undefined";
+          let duplicates = Object.keys(extraHeaders).filter(function(header2) {
+            return typeof options[header2] !== "undefined";
           });
           if (duplicates.length > 0) {
             throw new Error("Duplicated headers defined [" + duplicates.join(",") + "]. Please either define the header in thetop level options OR in the 'headers' key.");
@@ -7248,8 +7252,8 @@ var require_web_push_lib = __commonJS({
           TTL: timeToLive
         }
       };
-      Object.keys(extraHeaders).forEach(function(header) {
-        requestDetails.headers[header] = extraHeaders[header];
+      Object.keys(extraHeaders).forEach(function(header2) {
+        requestDetails.headers[header2] = extraHeaders[header2];
       });
       let requestPayload = null;
       if (payload) {
@@ -7786,8 +7790,2282 @@ async function sendWebPush(state, payload) {
   return result;
 }
 
+// src/preview.ts
+import crypto2 from "node:crypto";
+import http from "node:http";
+import net from "node:net";
+
+// ../../node_modules/@opentunnel/client/dist/promise/client.js
+import { Effect as Effect5, Exit, ManagedRuntime, Scope, Stream as Stream2 } from "effect";
+
+// ../../node_modules/@opentunnel/client/dist/effect/client.js
+import { Cause, Effect as Effect3, Layer as Layer2, Queue, Context as Context3, Stream } from "effect";
+import { HttpClientError as HttpClientError2 } from "effect/http";
+
+// ../../node_modules/@opentunnel/protocol/dist/api-retry.js
+var api_retry_exports = {};
+__export(api_retry_exports, {
+  ApiRetry: () => api_retry_exports,
+  RETRIES: () => RETRIES,
+  RETRY_BASE_MS: () => RETRY_BASE_MS,
+  RETRY_MAX_MS: () => RETRY_MAX_MS,
+  cloudflareReason: () => cloudflareReason,
+  retryDelayMs: () => retryDelayMs,
+  retryableStatus: () => retryableStatus,
+  statusMessage: () => statusMessage
+});
+var RETRY_BASE_MS = 250;
+var RETRY_MAX_MS = 8e3;
+var RETRIES = 6;
+var retryableStatus = (status, repeat) => repeat === "idempotent" ? status === 429 || status >= 500 && status <= 599 : (
+  // Rate limited, the API's own "unavailable", or Cloudflare could not reach the server at all.
+  [429, 503, 521, 522, 523, 525].includes(status)
+);
+var retryDelayMs = (attempt2, retryAfter) => {
+  const seconds = retryAfter?.trim();
+  if (seconds && /^\d+$/.test(seconds)) {
+    const delay2 = Math.min(Number(seconds) * 1e3, RETRY_MAX_MS);
+    return [delay2, delay2];
+  }
+  const delay = Math.min(RETRY_BASE_MS * 2 ** Math.min(attempt2, 16), RETRY_MAX_MS);
+  return [delay / 2, delay];
+};
+var CLOUDFLARE_REASONS = {
+  520: "the server returned an unknown error",
+  521: "the server refused the connection",
+  522: "the connection to the server timed out",
+  523: "the server is unreachable",
+  524: "the server did not answer in time",
+  525: "the SSL handshake with the server failed",
+  526: "the server's certificate is invalid",
+  527: "the connection to the server failed"
+};
+var cloudflareReason = (status) => CLOUDFLARE_REASONS[status];
+var statusMessage = (status, body) => {
+  const reason = cloudflareReason(status);
+  if (reason)
+    return `Cloudflare ${status}: ${reason}`;
+  const trimmed = body.trim();
+  return trimmed ? Array.from(trimmed).slice(0, 200).join("") : `HTTP ${status}`;
+};
+
+// ../../node_modules/@opentunnel/protocol/dist/csr.js
+var csr_exports = {};
+__export(csr_exports, {
+  CSR: () => csr_exports,
+  Hostname: () => Hostname,
+  Raw: () => Raw
+});
+import { Schema } from "effect";
+var Raw = Schema.String.pipe(Schema.brand("CSR.Raw"));
+var Hostname = Schema.String.pipe(Schema.brand("Hostname"));
+
+// ../../node_modules/@opentunnel/protocol/dist/tunnel.js
+var tunnel_exports = {};
+__export(tunnel_exports, {
+  CertificateNotReadyError: () => CertificateNotReadyError,
+  ID: () => ID2,
+  Info: () => Info2,
+  InvalidHostnameError: () => InvalidHostnameError,
+  NoCertificateError: () => NoCertificateError,
+  NotFoundError: () => NotFoundError,
+  State: () => State2,
+  Token: () => Token2,
+  Tunnel: () => tunnel_exports
+});
+import { Schema as Schema4 } from "effect";
+
+// ../../node_modules/@opentunnel/protocol/dist/certificate.js
+var certificate_exports = {};
+__export(certificate_exports, {
+  Certificate: () => certificate_exports,
+  ID: () => ID,
+  Info: () => Info,
+  State: () => State,
+  StateChallenge: () => StateChallenge,
+  StateFailed: () => StateFailed,
+  StateIssuing: () => StateIssuing,
+  StateReady: () => StateReady,
+  Token: () => Token
+});
+import { Schema as Schema3 } from "effect";
+
+// ../../node_modules/@opentunnel/protocol/dist/newtype.js
+import { Schema as Schema2 } from "effect";
+function Newtype() {
+  return (tag, schema) => {
+    class Base {
+      static makeUnsafe(value) {
+        return value;
+      }
+    }
+    Object.setPrototypeOf(Base, schema);
+    return Base;
+  };
+}
+
+// ../../node_modules/@opentunnel/protocol/dist/certificate.js
+var ID = class extends Newtype()("CertificateID", Schema3.String) {
+};
+var Token = Schema3.String.pipe(Schema3.brand("ChallengeToken"));
+var StateChallenge = class extends Schema3.Class("Certificate/StateChallenge")({
+  type: Schema3.Literal("challenge"),
+  token: Schema3.String,
+  key: Schema3.String
+}) {
+};
+var StateIssuing = class extends Schema3.Class("Certificate/StateIssuing")({
+  type: Schema3.Literal("issuing")
+}) {
+};
+var StateReady = class extends Schema3.Class("Certificate/StateReady")({
+  type: Schema3.Literal("ready"),
+  certificate: Schema3.String,
+  chain: Schema3.String,
+  expiry: Schema3.String
+}) {
+};
+var StateFailed = class extends Schema3.Class("Certificate/StateFailed")({
+  type: Schema3.Literal("failed"),
+  reason: Schema3.String
+}) {
+};
+var State = Schema3.Union([StateChallenge, StateIssuing, StateReady, StateFailed]);
+var Info = class extends Schema3.Class("Certificate")({
+  id: ID,
+  state: State
+}) {
+};
+
+// ../../node_modules/@opentunnel/protocol/dist/tunnel.js
+var ID2 = class extends Newtype()("TunnelID", Schema4.String) {
+};
+var Token2 = Schema4.String.pipe(Schema4.brand("TunnelToken"));
+var NotFoundError = class extends Schema4.TaggedError()("NotFound", {
+  tunnelID: ID2
+}) {
+};
+var NoCertificateError = class extends Schema4.TaggedError()("NoCertificate", {
+  tunnelID: ID2
+}) {
+};
+var CertificateNotReadyError = class extends Schema4.TaggedError()("CertificateNotReady", { tunnelID: ID2, currentState: Schema4.String }) {
+};
+var InvalidHostnameError = class extends Schema4.TaggedError()("InvalidHostname", { provided: csr_exports.Hostname, expected: csr_exports.Hostname }) {
+};
+var State2 = Schema4.Literals(["offline", "online"]);
+var Info2 = class extends Schema4.Class("Tunnel/Info")({
+  id: ID2,
+  hostname: csr_exports.Hostname,
+  state: State2,
+  certificateID: certificate_exports.ID.pipe(Schema4.optional)
+}) {
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/api.js
+import { Effect, Layer, Context as Context2 } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
+
+// ../../node_modules/@opentunnel/client/package.json
+var package_default = {
+  name: "@opentunnel/client",
+  version: "0.7.0",
+  description: "OpenTunnel SDK for Bun: expose local services through a blind TLS tunnel",
+  license: "MIT",
+  repository: {
+    type: "git",
+    url: "git+https://github.com/anomalyco/opentunnel.git",
+    directory: "packages/client"
+  },
+  type: "module",
+  files: [
+    "dist"
+  ],
+  exports: {
+    ".": {
+      types: "./dist/promise/index.d.ts",
+      default: "./dist/promise/index.js"
+    },
+    "./promise": {
+      types: "./dist/promise/index.d.ts",
+      default: "./dist/promise/index.js"
+    },
+    "./effect": {
+      types: "./dist/effect/index.d.ts",
+      default: "./dist/effect/index.js"
+    }
+  },
+  publishConfig: {
+    access: "public"
+  },
+  engines: {
+    bun: ">=1.4.0",
+    node: ">=22"
+  },
+  scripts: {
+    build: "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.json --noEmit",
+    test: "bun test && node --test test/node/proxy.mjs"
+  },
+  dependencies: {
+    "@opentunnel/protocol": "0.7.0"
+  },
+  peerDependencies: {
+    effect: "^4.0.0",
+    undici: ">=7.0.0"
+  },
+  peerDependenciesMeta: {
+    undici: {
+      optional: true
+    }
+  },
+  devDependencies: {
+    "@peculiar/x509": "2.0.0",
+    "@types/bun": "1.3.13",
+    "@types/node": "25.5.0",
+    "@typescript/native-preview": "7.0.0-dev.20260328.1",
+    effect: "4.0.2",
+    "reflect-metadata": "0.2.2",
+    typescript: "6.0.2",
+    undici: "8.12.3"
+  }
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/api.js
+import { HttpApiClient } from "effect/http-api";
+
+// ../../node_modules/@opentunnel/protocol/dist/api/api.js
+import { HttpApi, OpenApi as OpenApi2 } from "effect/http-api";
+
+// ../../node_modules/@opentunnel/protocol/dist/api/tunnel.js
+import { Schema as Schema6 } from "effect";
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api";
+
+// ../../node_modules/@opentunnel/protocol/dist/api/errors.js
+import { Schema as Schema5 } from "effect";
+var InvalidRequestError = class extends Schema5.TaggedError()("InvalidRequestError", { message: Schema5.String }, { httpApiStatus: 400 }) {
+};
+var UnauthorizedError = class extends Schema5.TaggedError()("UnauthorizedError", { message: Schema5.String }, { httpApiStatus: 401 }) {
+};
+var TunnelNotFoundError = class extends Schema5.TaggedError()("TunnelNotFoundError", { tunnelID: Schema5.String, message: Schema5.String }, { httpApiStatus: 404 }) {
+};
+var CertificateNotFoundError = class extends Schema5.TaggedError()("CertificateNotFoundError", { tunnelID: Schema5.String, message: Schema5.String }, { httpApiStatus: 404 }) {
+};
+var InvalidHostnameError2 = class extends Schema5.TaggedError()("InvalidHostnameError", { provided: Schema5.String, expected: Schema5.String, message: Schema5.String }, { httpApiStatus: 400 }) {
+};
+var HostnameUnavailableError = class extends Schema5.TaggedError()("HostnameUnavailableError", { name: Schema5.String, message: Schema5.String }, { httpApiStatus: 409 }) {
+};
+var CertificateInProgressError = class extends Schema5.TaggedError()("CertificateInProgressError", { tunnelID: Schema5.String, message: Schema5.String }, { httpApiStatus: 409 }) {
+};
+var ServiceUnavailableError = class extends Schema5.TaggedError()("ServiceUnavailableError", { message: Schema5.String }, { httpApiStatus: 503 }) {
+};
+
+// ../../node_modules/@opentunnel/protocol/dist/api/auth.js
+import { Context } from "effect";
+import { HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";
+var OpenTunnelAuthorizationToken = class extends Context.Service()("@opentunnel/protocol/OpenTunnelAuthorizationToken") {
+};
+var OpenTunnelAuthorization = class extends HttpApiMiddleware.Service()("@opentunnel/protocol/OpenTunnelAuthorization", {
+  security: { bearer: HttpApiSecurity.bearer },
+  error: UnauthorizedError
+}) {
+};
+
+// ../../node_modules/@opentunnel/protocol/dist/api/tunnel.js
+var CreateTunnelRequest = Schema6.Struct({
+  /** No longer supported; the server rejects requests that set it. */
+  name: Schema6.String.pipe(Schema6.optional)
+});
+var CreateTunnelResponse = Schema6.Struct({
+  tunnel: tunnel_exports.Info,
+  token: tunnel_exports.Token
+}).pipe(HttpApiSchema.status(201));
+var TunnelGroup = HttpApiGroup.make("tunnel").add(HttpApiEndpoint.post("tunnel.create", "/api/tunnel", {
+  payload: CreateTunnelRequest,
+  success: CreateTunnelResponse,
+  error: [InvalidRequestError, HostnameUnavailableError, ServiceUnavailableError]
+})).add(HttpApiEndpoint.get("tunnel.get", "/api/tunnel/:id", {
+  params: Schema6.Struct({ id: tunnel_exports.ID }),
+  success: tunnel_exports.Info,
+  error: [TunnelNotFoundError, ServiceUnavailableError]
+}).middleware(OpenTunnelAuthorization)).add(HttpApiEndpoint.post("tunnel.bindCertificate", "/api/tunnel/:id/certificate", {
+  params: Schema6.Struct({ id: tunnel_exports.ID }),
+  payload: Schema6.Struct({ csr: csr_exports.Raw }),
+  success: certificate_exports.Info.pipe(HttpApiSchema.status(202)),
+  error: [
+    InvalidRequestError,
+    InvalidHostnameError2,
+    TunnelNotFoundError,
+    CertificateInProgressError,
+    ServiceUnavailableError
+  ]
+}).middleware(OpenTunnelAuthorization)).add(HttpApiEndpoint.get("tunnel.getCertificate", "/api/tunnel/:id/certificate", {
+  params: Schema6.Struct({ id: tunnel_exports.ID }),
+  success: certificate_exports.Info,
+  error: [
+    TunnelNotFoundError,
+    CertificateNotFoundError,
+    ServiceUnavailableError
+  ]
+}).middleware(OpenTunnelAuthorization)).add(HttpApiEndpoint.delete("tunnel.remove", "/api/tunnel/:id", {
+  params: Schema6.Struct({ id: tunnel_exports.ID }),
+  success: HttpApiSchema.NoContent,
+  error: [TunnelNotFoundError, ServiceUnavailableError]
+}).middleware(OpenTunnelAuthorization)).add(HttpApiEndpoint.get("tunnel.connect", "/api/tunnel/:id/connect", {
+  params: Schema6.Struct({ id: tunnel_exports.ID }),
+  success: Schema6.Boolean,
+  error: [TunnelNotFoundError]
+}).annotateMerge(OpenApi.annotations({
+  summary: "Connect a bridge WebSocket",
+  description: "This endpoint upgrades to the opentunnel WebSocket protocol."
+}))).annotateMerge(OpenApi.annotations({ title: "tunnel" }));
+
+// ../../node_modules/@opentunnel/protocol/dist/api/api.js
+var Api = HttpApi.make("opentunnel").add(TunnelGroup).annotateMerge(OpenApi2.annotations({
+  title: "OpenTunnel API",
+  version: "0.1.0",
+  description: "Create and manage blind TLS tunnels."
+}));
+
+// ../../node_modules/@opentunnel/client/dist/effect/api.js
+var USER_AGENT = `opentunnel-sdk/${package_default.version}`;
+var CONNECT_ERRORS = /* @__PURE__ */ new Set([
+  "ConnectionRefused",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "FailedToOpenSocket",
+  "UND_ERR_CONNECT_TIMEOUT"
+]);
+var errorCode = (cause) => {
+  if (typeof cause !== "object" || cause === null)
+    return void 0;
+  const { code, cause: inner } = cause;
+  return typeof code === "string" ? code : errorCode(inner);
+};
+var repeatFor = (request) => request.method === "GET" || request.method === "POST" && request.url.endsWith("/certificate") ? "idempotent" : "once";
+var retryableError = (error, repeat) => HttpClientError.isHttpClientError(error) && error.reason._tag === "TransportError" && (repeat === "idempotent" || CONNECT_ERRORS.has(errorCode(error.reason.cause) ?? ""));
+var withRetries = (client) => HttpClient.transform(client, (effect, request) => {
+  const repeat = repeatFor(request);
+  const wait = (attempt3, retryAfter) => {
+    const [min, max] = api_retry_exports.retryDelayMs(attempt3, retryAfter);
+    return Effect.sleep(min + Math.random() * (max - min));
+  };
+  const attempt2 = (n) => Effect.matchEffect(effect, {
+    onFailure: (error) => n < api_retry_exports.RETRIES && retryableError(error, repeat) ? Effect.andThen(wait(n), () => attempt2(n + 1)) : Effect.fail(error),
+    onSuccess: (response) => n < api_retry_exports.RETRIES && api_retry_exports.retryableStatus(response.status, repeat) ? Effect.andThen(wait(n, response.headers["retry-after"]), () => attempt2(n + 1)) : Effect.succeed(response)
+  });
+  return attempt2(0);
+});
+var OpenTunnelApiClient = class _OpenTunnelApiClient extends Context2.Service()("@opentunnel/client/OpenTunnelApiClient") {
+  /** `fetch` replaces the runtime's for API calls, as a proxy needs on some runtimes. */
+  static layer(options) {
+    return Layer.effect(_OpenTunnelApiClient, Effect.gen(function* () {
+      const httpClient = (yield* HttpClient.HttpClient).pipe(HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", USER_AGENT)), withRetries);
+      const client = yield* HttpApiClient.makeWith(Api, {
+        baseUrl: options.api,
+        httpClient
+      });
+      return {
+        client,
+        authorized: (token) => HttpApiClient.makeWith(Api, {
+          baseUrl: options.api,
+          httpClient: httpClient.pipe(HttpClient.mapRequest(HttpClientRequest.bearerToken(token)))
+        })
+      };
+    })).pipe(Layer.provide(options.fetch ? FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, options.fetch))) : FetchHttpClient.layer));
+  }
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/csr.js
+var der = (tag, ...contents) => {
+  const body = concat(contents);
+  const length = body.length < 128 ? [body.length] : (() => {
+    const bytes = [];
+    for (let n = body.length; n > 0; n >>= 8)
+      bytes.unshift(n & 255);
+    return [128 | bytes.length, ...bytes];
+  })();
+  return concat([new Uint8Array([tag, ...length]), body]);
+};
+var concat = (parts) => {
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+};
+var sequence = (...contents) => der(48, ...contents);
+var set = (...contents) => der(49, ...contents);
+var utf8 = (value) => der(12, new TextEncoder().encode(value));
+var dnsName = (value) => der(130, new TextEncoder().encode(value));
+var oid = (dotted) => {
+  const [first, second, ...rest] = dotted.split(".").map(Number);
+  const bytes = [first * 40 + second];
+  for (const arc of rest) {
+    const encoded = [arc & 127];
+    for (let n = arc >> 7; n > 0; n >>= 7)
+      encoded.unshift(n & 127 | 128);
+    bytes.push(...encoded);
+  }
+  return der(6, new Uint8Array(bytes));
+};
+var integer = (bytes) => {
+  let start = 0;
+  while (start < bytes.length - 1 && bytes[start] === 0)
+    start++;
+  const trimmed = bytes.subarray(start);
+  return der(2, trimmed[0] & 128 ? concat([new Uint8Array([0]), trimmed]) : trimmed);
+};
+var COMMON_NAME = "2.5.4.3";
+var EXTENSION_REQUEST = "1.2.840.113549.1.9.14";
+var SUBJECT_ALT_NAME = "2.5.29.17";
+var ECDSA_WITH_SHA256 = "1.2.840.10045.4.3.2";
+async function certificateRequest(hostname, keys) {
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("spki", keys.publicKey));
+  const info = sequence(der(2, new Uint8Array([0])), sequence(set(sequence(oid(COMMON_NAME), utf8(hostname)))), publicKey, der(160, sequence(oid(EXTENSION_REQUEST), set(sequence(sequence(oid(SUBJECT_ALT_NAME), der(4, sequence(dnsName(hostname), dnsName(`*.${hostname}`)))))))));
+  const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, info));
+  const signature = sequence(integer(raw.subarray(0, 32)), integer(raw.subarray(32)));
+  const request = sequence(info, sequence(oid(ECDSA_WITH_SHA256)), der(3, new Uint8Array([0]), signature));
+  const base64 = Buffer.from(request).toString("base64").replace(/.{1,64}/g, "$&\n");
+  return `-----BEGIN CERTIFICATE REQUEST-----
+${base64}-----END CERTIFICATE REQUEST-----`;
+}
+
+// ../../node_modules/@opentunnel/client/dist/effect/errors.js
+import { Schema as Schema7 } from "effect";
+var OpenTunnelClientError = class extends Schema7.TaggedError()("OpenTunnelClientError", {
+  message: Schema7.String,
+  /** The bridge's `attach_error` code when attaching failed, such as `bad_token` or `route_conflict`. */
+  code: Schema7.optional(Schema7.String),
+  cause: Schema7.optional(Schema7.Defect())
+}) {
+};
+var OpenTunnelStorageError = class extends Schema7.TaggedError()("OpenTunnelStorageError", { message: Schema7.String, cause: Schema7.optional(Schema7.Defect()) }) {
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/storage.js
+import { Effect as Effect2 } from "effect";
+import * as Fs from "node:fs/promises";
+import * as Os from "node:os";
+import * as Path from "node:path";
+function xdg(options = {}) {
+  const env = options.env ?? process.env;
+  const home = options.home ?? Os.homedir();
+  const dataHome = env.XDG_DATA_HOME ?? Path.join(home, ".local", "share");
+  const dataRoot = Path.join(dataHome, "opentunnel");
+  const profileData = (profile) => Path.join(dataRoot, profile);
+  const readOptional = (path4) => Effect2.tryPromise({
+    try: () => Fs.readFile(path4, "utf8"),
+    catch: (cause) => cause
+  }).pipe(Effect2.catch((cause) => Effect2.gen(function* () {
+    if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT") {
+      return void 0;
+    }
+    return yield* new OpenTunnelStorageError({ message: `Failed to read ${path4}`, cause });
+  })));
+  const profiles = Effect2.fn("OpenTunnelStorage.profiles")(function* () {
+    const entries = yield* Effect2.tryPromise({
+      try: () => Fs.readdir(dataRoot, { withFileTypes: true }),
+      catch: (cause) => cause
+    }).pipe(Effect2.catch((cause) => Effect2.gen(function* () {
+      if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT") {
+        return [];
+      }
+      return yield* new OpenTunnelStorageError({
+        message: `Failed to list ${dataRoot}`,
+        cause
+      });
+    })));
+    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  });
+  const load = Effect2.fn("OpenTunnelStorage.load")(function* (profile) {
+    const root = profileData(profile);
+    const metadata = yield* readOptional(Path.join(root, "tunnel.json"));
+    if (!metadata)
+      return void 0;
+    const [token, privateKey, certificate, chain] = yield* Effect2.all([
+      readOptional(Path.join(root, "token")),
+      readOptional(Path.join(root, "private-key.pem")),
+      readOptional(Path.join(root, "certificate.pem")),
+      readOptional(Path.join(root, "chain.pem"))
+    ]);
+    if (!token || !privateKey || !certificate || chain === void 0) {
+      return yield* new OpenTunnelStorageError({
+        message: `Incomplete tunnel identity for ${profile}`
+      });
+    }
+    const value = JSON.parse(metadata);
+    return {
+      id: value.id,
+      hostname: value.hostname,
+      token: token.trim(),
+      privateKey,
+      certificate,
+      chain,
+      certificateExpiry: new Date(value.certificateExpiry)
+    };
+  });
+  const loadPending = Effect2.fn("OpenTunnelStorage.loadPending")(function* (profile) {
+    const root = profileData(profile);
+    const metadata = yield* readOptional(Path.join(root, "pending.json"));
+    if (!metadata)
+      return void 0;
+    const [token, privateKey] = yield* Effect2.all([
+      readOptional(Path.join(root, "token")),
+      readOptional(Path.join(root, "private-key.pem"))
+    ]);
+    if (!token || !privateKey) {
+      return yield* new OpenTunnelStorageError({
+        message: `Incomplete pending tunnel identity for ${profile}`
+      });
+    }
+    const value = JSON.parse(metadata);
+    return {
+      id: value.id,
+      hostname: value.hostname,
+      token: token.trim(),
+      privateKey,
+      csr: value.csr
+    };
+  });
+  return {
+    profiles: () => profiles(),
+    load: (profile) => load(profile),
+    loadPending: (profile) => loadPending(profile),
+    savePending: (profile, tunnel) => Effect2.tryPromise({
+      try: async () => {
+        const root = profileData(profile);
+        await Fs.mkdir(root, { recursive: true, mode: 448 });
+        await Promise.all([
+          Fs.writeFile(Path.join(root, "pending.json"), JSON.stringify({ id: tunnel.id, hostname: tunnel.hostname, csr: tunnel.csr }, null, 2), { mode: 384 }),
+          Fs.writeFile(Path.join(root, "token"), `${tunnel.token}
+`, { mode: 384 }),
+          Fs.writeFile(Path.join(root, "private-key.pem"), tunnel.privateKey, { mode: 384 })
+        ]);
+      },
+      catch: (cause) => new OpenTunnelStorageError({
+        message: `Failed to save pending tunnel identity for ${profile}`,
+        cause
+      })
+    }),
+    save: (profile, tunnel) => Effect2.tryPromise({
+      try: async () => {
+        const root = profileData(profile);
+        await Fs.mkdir(root, { recursive: true, mode: 448 });
+        await Promise.all([
+          Fs.writeFile(Path.join(root, "tunnel.json"), JSON.stringify({
+            id: tunnel.id,
+            hostname: tunnel.hostname,
+            certificateExpiry: tunnel.certificateExpiry.toISOString()
+          }, null, 2), { mode: 384 }),
+          Fs.writeFile(Path.join(root, "token"), `${tunnel.token}
+`, { mode: 384 }),
+          Fs.writeFile(Path.join(root, "private-key.pem"), tunnel.privateKey, { mode: 384 }),
+          Fs.writeFile(Path.join(root, "certificate.pem"), tunnel.certificate, { mode: 384 }),
+          Fs.writeFile(Path.join(root, "chain.pem"), tunnel.chain, { mode: 384 })
+        ]);
+        await Fs.rm(Path.join(root, "pending.json"), { force: true });
+      },
+      catch: (cause) => new OpenTunnelStorageError({
+        message: `Failed to save tunnel identity for ${profile}`,
+        cause
+      })
+    }),
+    remove: (profile) => Effect2.tryPromise({
+      try: () => Fs.rm(profileData(profile), { recursive: true, force: true }),
+      catch: (cause) => new OpenTunnelStorageError({
+        message: `Failed to remove tunnel identity for ${profile}`,
+        cause
+      })
+    }),
+    list: () => profiles().pipe(Effect2.flatMap((names) => Effect2.forEach(names, (profile) => load(profile).pipe(Effect2.map((tunnel) => tunnel ? { profile, tunnel } : void 0)))), Effect2.map((entries) => entries.filter((entry) => entry !== void 0)))
+  };
+}
+
+// ../../node_modules/@opentunnel/client/dist/effect/proxy.js
+import { createRequire } from "node:module";
+import * as Net from "node:net";
+var SCHEMES = /* @__PURE__ */ new Set(["http:", "https:"]);
+var parseProxy = (value, source) => {
+  const trimmed = value.trim();
+  let url;
+  try {
+    url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`);
+  } catch {
+    throw new Error(`${source} is not a valid proxy URL`);
+  }
+  if (!SCHEMES.has(url.protocol)) {
+    throw new Error(`${source} uses an unsupported proxy scheme '${url.protocol.slice(0, -1)}': OpenTunnel connects through http:// and https:// proxies`);
+  }
+  return url;
+};
+var secure = (url) => url.protocol === "https:" || url.protocol === "wss:";
+var sameAddress = (entry, host) => {
+  const [address2, bits] = entry.split("/", 2);
+  const family = Net.isIP(address2);
+  if (family === 0 || Net.isIP(host) !== family)
+    return false;
+  const type = family === 4 ? "ipv4" : "ipv6";
+  const list = new Net.BlockList();
+  if (bits === void 0)
+    list.addAddress(address2, type);
+  else if (/^\d+$/.test(bits))
+    list.addSubnet(address2, Number(bits), type);
+  else
+    return false;
+  return list.check(host, type);
+};
+var bypassesProxy = (url, noProxy) => {
+  const host = url.hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
+  const port = url.port === "" ? secure(url) ? 443 : 80 : Number(url.port);
+  for (const raw of noProxy.toLowerCase().split(/[\s,]+/)) {
+    if (raw === "")
+      continue;
+    if (raw === "*")
+      return true;
+    let entry = raw;
+    let entryPort;
+    const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(raw);
+    if (bracketed) {
+      entry = bracketed[1];
+      entryPort = bracketed[2] === void 0 ? void 0 : Number(bracketed[2]);
+    } else {
+      const parts = raw.split(":");
+      if (parts.length === 2 && /^\d+$/.test(parts[1])) {
+        entry = parts[0];
+        entryPort = Number(parts[1]);
+      }
+    }
+    if (entryPort !== void 0 && entryPort !== port)
+      continue;
+    if (sameAddress(entry, host))
+      return true;
+    const domain = entry.replace(/^\*?\./, "");
+    if (domain !== "" && (host === domain || host.endsWith(`.${domain}`)))
+      return true;
+  }
+  return false;
+};
+var proxyFromEnv = (url, env) => {
+  const names = secure(url) ? ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] : ["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"];
+  const name = names.find((name2) => env[name2]?.trim());
+  if (name === void 0)
+    return void 0;
+  if (bypassesProxy(url, env.NO_PROXY || env.no_proxy || ""))
+    return void 0;
+  return parseProxy(env[name], name);
+};
+var runtimeWebSocket = (url, options) => new WebSocket(url, options);
+var withInit = (fetch2, extra) => ((input, init) => fetch2(input, { ...init, ...extra }));
+var loadUndici = () => {
+  try {
+    return createRequire(import.meta.url)("undici");
+  } catch (cause) {
+    throw new Error("The proxy option needs the 'undici' package on Node: install it next to @opentunnel/client, or let Node use HTTPS_PROXY with NODE_USE_ENV_PROXY=1", { cause });
+  }
+};
+var runtime = () => "Bun" in globalThis ? "bun" : "Deno" in globalThis ? "deno" : "node";
+var makeTransport = (proxy, env = process.env) => {
+  const explicit = proxy === void 0 ? void 0 : parseProxy(proxy, "The proxy option").href;
+  switch (runtime()) {
+    case "bun":
+      return {
+        ...explicit === void 0 ? {} : { fetch: withInit(globalThis.fetch, { proxy: explicit }) },
+        webSocket: (url, protocols, headers) => {
+          const selected = explicit ?? proxyFromEnv(url, env)?.href;
+          return runtimeWebSocket(url, { protocols, headers, ...selected ? { proxy: selected } : {} });
+        }
+      };
+    case "deno": {
+      if (explicit === void 0)
+        break;
+      const Deno = globalThis.Deno;
+      const client = Deno.createHttpClient({ proxy: { url: explicit } });
+      return {
+        fetch: withInit(globalThis.fetch, { client }),
+        webSocket: (url, protocols, headers) => runtimeWebSocket(url, { protocols, headers, client })
+      };
+    }
+    case "node": {
+      if (explicit === void 0)
+        break;
+      const undici = loadUndici();
+      const dispatcher = new undici.ProxyAgent({ uri: explicit, proxyTunnel: true });
+      return {
+        fetch: withInit(undici.fetch, { dispatcher }),
+        webSocket: (url, protocols, headers) => new undici.WebSocket(url, { protocols, headers, dispatcher })
+      };
+    }
+  }
+  return { webSocket: (url, protocols, headers) => runtimeWebSocket(url, { protocols, headers }) };
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/tunnel.js
+import { Option as Option2 } from "effect";
+import * as Net2 from "node:net";
+import { Duplex } from "node:stream";
+import * as Tls from "node:tls";
+
+// ../../node_modules/@opentunnel/protocol/dist/bridge-protocol.js
+var bridge_protocol_exports = {};
+__export(bridge_protocol_exports, {
+  AttachErrorMessage: () => AttachErrorMessage,
+  AttachMessage: () => AttachMessage,
+  AttachedMessage: () => AttachedMessage,
+  BridgeErrorCode: () => BridgeErrorCode,
+  BridgeProtocol: () => bridge_protocol_exports,
+  BridgeTiming: () => BridgeTiming,
+  ClientControlMessage: () => ClientControlMessage,
+  ClientInfo: () => ClientInfo,
+  ConnID: () => ConnID,
+  ControlMessage: () => ControlMessage,
+  DataFrame: () => DataFrame,
+  DrainMessage: () => DrainMessage,
+  EndMessage: () => EndMessage,
+  OpenMessage: () => OpenMessage,
+  PingMessage: () => PingMessage,
+  PongMessage: () => PongMessage,
+  ResetMessage: () => ResetMessage,
+  ServerControlMessage: () => ServerControlMessage,
+  WEBSOCKET_SUBPROTOCOL: () => WEBSOCKET_SUBPROTOCOL,
+  buildDataFrame: () => buildDataFrame,
+  decodeServerMessage: () => decodeServerMessage,
+  parseDataFrame: () => parseDataFrame
+});
+import { Option, Schema as Schema8 } from "effect";
+var ConnID = Schema8.Int.check(Schema8.isBetween({ minimum: 0, maximum: 4294967295 }));
+var ClientInfo = class extends Schema8.Class("BridgeProtocol/ClientInfo")({
+  version: Schema8.String,
+  max_conns: Schema8.Number
+}) {
+};
+var AttachMessage = class extends Schema8.Class("BridgeProtocol/AttachMessage")({
+  type: Schema8.Literal("attach"),
+  token: Schema8.String,
+  transport: Schema8.Literal("ws"),
+  client: ClientInfo,
+  routes: Schema8.Array(Schema8.String).pipe(Schema8.optional)
+}) {
+};
+var AttachedMessage = class extends Schema8.Class("BridgeProtocol/AttachedMessage")({
+  type: Schema8.Literal("attached"),
+  session: Schema8.String,
+  routes: Schema8.Array(Schema8.String),
+  heartbeat_ms: Schema8.Number,
+  idle_timeout_ms: Schema8.Number
+}) {
+};
+var AttachErrorMessage = class extends Schema8.Class("BridgeProtocol/AttachErrorMessage")({
+  type: Schema8.Literal("attach_error"),
+  code: Schema8.String
+}) {
+};
+var PingMessage = class extends Schema8.Class("BridgeProtocol/PingMessage")({
+  type: Schema8.Literal("ping"),
+  time_sent: Schema8.Number
+}) {
+};
+var PongMessage = class extends Schema8.Class("BridgeProtocol/PongMessage")({
+  type: Schema8.Literal("pong"),
+  time_sent: Schema8.Number
+}) {
+};
+var DrainMessage = class extends Schema8.Class("BridgeProtocol/DrainMessage")({
+  type: Schema8.Literal("drain"),
+  reason: Schema8.String
+}) {
+};
+var OpenMessage = class extends Schema8.Class("BridgeProtocol/OpenMessage")({
+  type: Schema8.Literal("open"),
+  conn: ConnID,
+  peer: Schema8.String,
+  sni: Schema8.String,
+  alpn: Schema8.String
+}) {
+};
+var EndMessage = class extends Schema8.Class("BridgeProtocol/EndMessage")({
+  type: Schema8.Literal("end"),
+  conn: ConnID
+}) {
+};
+var ResetMessage = class extends Schema8.Class("BridgeProtocol/ResetMessage")({
+  type: Schema8.Literal("reset"),
+  conn: ConnID,
+  code: Schema8.String
+}) {
+};
+var ClientControlMessage = Schema8.Union([
+  AttachMessage,
+  PingMessage,
+  PongMessage,
+  DrainMessage,
+  EndMessage,
+  ResetMessage
+]);
+var ServerControlMessage = Schema8.Union([
+  AttachedMessage,
+  AttachErrorMessage,
+  PingMessage,
+  PongMessage,
+  DrainMessage,
+  OpenMessage,
+  EndMessage,
+  ResetMessage
+]);
+var decodeServerControl = Schema8.decodeUnknownOption(ServerControlMessage);
+function decodeServerMessage(text) {
+  try {
+    return decodeServerControl(JSON.parse(text));
+  } catch {
+    return Option.none();
+  }
+}
+var ControlMessage = Schema8.Union([
+  AttachMessage,
+  AttachedMessage,
+  AttachErrorMessage,
+  PingMessage,
+  PongMessage,
+  DrainMessage,
+  OpenMessage,
+  EndMessage,
+  ResetMessage
+]);
+var WEBSOCKET_SUBPROTOCOL = "opentunnel";
+var BridgeErrorCode = {
+  BAD_ATTACH: "bad_attach",
+  BAD_TOKEN: "bad_token",
+  TUNNEL_NOT_BOUND: "tunnel_not_bound",
+  CERT_NOT_READY: "cert_not_ready",
+  REPLACED: "replaced",
+  UPSTREAM_CONNECT_FAILED: "upstream_connect_failed",
+  UPSTREAM_IO_ERROR: "upstream_io_error",
+  CLIENT_IO_ERROR: "client_io_error",
+  IDLE_TIMEOUT: "idle_timeout",
+  ROUTE_CONFLICT: "route_conflict",
+  INVALID_ROUTE: "invalid_route",
+  UNKNOWN_ROUTE: "unknown_route",
+  TOO_MANY_CONNECTIONS: "too_many_connections"
+};
+var BridgeTiming = {
+  HEARTBEAT_MS: 15e3,
+  IDLE_TIMEOUT_MS: 45e3,
+  CONNECT_TIMEOUT_MS: 1e4,
+  RECONNECT_BACKOFF_MIN_MS: 250,
+  RECONNECT_BACKOFF_MAX_MS: 3e4
+};
+var DataFrame = {
+  CONN_ID_SIZE: 4,
+  // bytes
+  MAX_PAYLOAD_SIZE: 32768
+  // 32 KiB recommended max per frame
+};
+function parseDataFrame(data) {
+  if (data.length < DataFrame.CONN_ID_SIZE) {
+    return null;
+  }
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const conn = view.getUint32(0, false);
+  const payload = data.slice(DataFrame.CONN_ID_SIZE);
+  return { conn, payload };
+}
+function buildDataFrame(conn, payload) {
+  const result = new Uint8Array(DataFrame.CONN_ID_SIZE + payload.length);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, conn, false);
+  result.set(payload, DataFrame.CONN_ID_SIZE);
+  return result;
+}
+
+// ../../node_modules/@opentunnel/protocol/dist/names.js
+var names_exports = {};
+__export(names_exports, {
+  LABEL_PATTERN: () => LABEL_PATTERN,
+  Names: () => names_exports,
+  ROOT_ROUTE: () => ROOT_ROUTE,
+  isValidProfile: () => isValidProfile,
+  isValidRoute: () => isValidRoute,
+  parseTarget: () => parseTarget,
+  publicHostname: () => publicHostname,
+  routeForSni: () => routeForSni
+});
+var ROOT_ROUTE = "@";
+var LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+var label = LABEL_PATTERN;
+var isValidRoute = (value) => value === ROOT_ROUTE || label.test(value);
+var publicHostname = (route, hostname) => route === ROOT_ROUTE ? hostname : `${route}.${hostname}`;
+var isValidProfile = (value) => label.test(value);
+var routeForSni = (sni, hostname) => {
+  const name = sni.toLowerCase();
+  const host = hostname.toLowerCase();
+  if (name === host)
+    return ROOT_ROUTE;
+  const suffix = `.${host}`;
+  if (!name.endsWith(suffix))
+    return void 0;
+  const route = name.slice(0, -suffix.length);
+  return label.test(route) ? route : void 0;
+};
+var parseTarget = (value) => {
+  const separator = value.lastIndexOf(":");
+  if (separator === -1)
+    return void 0;
+  const portText = value.slice(separator + 1);
+  if (!/^\d{1,5}$/.test(portText))
+    return void 0;
+  const port = Number(portText);
+  if (port < 1 || port > 65535)
+    return void 0;
+  let host = value.slice(0, separator);
+  if (host.startsWith("[")) {
+    if (!host.endsWith("]"))
+      return void 0;
+    host = host.slice(1, -1);
+  }
+  if (!host || !/^[A-Za-z0-9.\-:_]+$/.test(host))
+    return void 0;
+  return { host, port };
+};
+
+// ../../node_modules/@opentunnel/protocol/dist/proxy-protocol.js
+var proxy_protocol_exports = {};
+__export(proxy_protocol_exports, {
+  PUBLIC_PORT: () => PUBLIC_PORT,
+  ProxyProtocol: () => proxy_protocol_exports,
+  V2_SIGNATURE: () => V2_SIGNATURE,
+  VERSIONS: () => VERSIONS,
+  formatAddress: () => formatAddress,
+  header: () => header,
+  isVersion: () => isVersion,
+  parsePeer: () => parsePeer
+});
+var VERSIONS = ["v1", "v2"];
+var isVersion = (value) => value === "v1" || value === "v2";
+var PUBLIC_PORT = 443;
+var V2_SIGNATURE = Uint8Array.of(13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10);
+var V2_PROXY = 33;
+var V2_LOCAL = 32;
+var V2_TCP4 = 17;
+var V2_TCP6 = 33;
+var V2_UNSPEC = 0;
+var PP2_TYPE_AUTHORITY = 2;
+var parseIpv4 = (value) => {
+  const parts = value.split(".");
+  if (parts.length !== 4)
+    return void 0;
+  const bytes = new Uint8Array(4);
+  for (const [index, part] of parts.entries()) {
+    if (!/^(?:0|[1-9][0-9]{0,2})$/.test(part))
+      return void 0;
+    const octet = Number(part);
+    if (octet > 255)
+      return void 0;
+    bytes[index] = octet;
+  }
+  return bytes;
+};
+var parseGroups = (value, allowIpv4) => {
+  if (value === "")
+    return [];
+  const groups = [];
+  const parts = value.split(":");
+  for (const [index, part] of parts.entries()) {
+    if (allowIpv4 && index === parts.length - 1 && part.includes(".")) {
+      const ipv4 = parseIpv4(part);
+      if (!ipv4)
+        return void 0;
+      groups.push(ipv4[0] << 8 | ipv4[1], ipv4[2] << 8 | ipv4[3]);
+      continue;
+    }
+    if (!/^[0-9A-Fa-f]{1,4}$/.test(part))
+      return void 0;
+    groups.push(Number.parseInt(part, 16));
+  }
+  return groups;
+};
+var parseIpv6 = (value) => {
+  const gap = value.indexOf("::");
+  let groups;
+  if (gap === -1) {
+    groups = parseGroups(value, true);
+    if (groups?.length !== 8)
+      return void 0;
+  } else {
+    if (value.indexOf("::", gap + 1) !== -1)
+      return void 0;
+    const head = parseGroups(value.slice(0, gap), false);
+    const tail = parseGroups(value.slice(gap + 2), true);
+    if (!head || !tail || head.length + tail.length > 7)
+      return void 0;
+    groups = [...head, ...new Array(8 - head.length - tail.length).fill(0), ...tail];
+  }
+  const bytes = new Uint8Array(16);
+  for (const [index, group] of groups.entries()) {
+    bytes[index * 2] = group >> 8;
+    bytes[index * 2 + 1] = group & 255;
+  }
+  return bytes;
+};
+var parsePort = (value) => {
+  if (!/^[0-9]{1,5}$/.test(value))
+    return void 0;
+  const port = Number(value);
+  return port <= 65535 ? port : void 0;
+};
+var isIpv4Mapped = (bytes) => bytes.subarray(0, 10).every((byte) => byte === 0) && bytes[10] === 255 && bytes[11] === 255;
+var address = (bytes, port) => bytes.length === 16 && isIpv4Mapped(bytes) ? { family: 4, bytes: bytes.slice(12), port } : bytes.length === 4 ? { family: 4, bytes, port } : { family: 6, bytes, port };
+var parsePeer = (peer) => {
+  const bare = parseIpv4(peer) ?? parseIpv6(peer);
+  if (bare)
+    return address(bare, 0);
+  if (peer.startsWith("[")) {
+    const close = peer.indexOf("]:");
+    if (close === -1)
+      return void 0;
+    const bytes2 = parseIpv6(peer.slice(1, close));
+    const port2 = parsePort(peer.slice(close + 2));
+    return bytes2 && port2 !== void 0 ? address(bytes2, port2) : void 0;
+  }
+  const separator = peer.lastIndexOf(":");
+  if (separator === -1)
+    return void 0;
+  const bytes = parseIpv4(peer.slice(0, separator));
+  const port = parsePort(peer.slice(separator + 1));
+  return bytes && port !== void 0 ? address(bytes, port) : void 0;
+};
+var formatAddress = (value) => {
+  if (value.family === 4)
+    return [...value.bytes].join(".");
+  const groups = Array.from({ length: 8 }, (_, index) => value.bytes[index * 2] << 8 | value.bytes[index * 2 + 1]);
+  let bestStart = -1;
+  let bestLength = 1;
+  for (let start = 0; start < 8; ) {
+    if (groups[start] !== 0) {
+      start++;
+      continue;
+    }
+    let end = start;
+    while (end < 8 && groups[end] === 0)
+      end++;
+    if (end - start > bestLength) {
+      bestStart = start;
+      bestLength = end - start;
+    }
+    start = end;
+  }
+  const hex = (list) => list.map((group) => group.toString(16)).join(":");
+  if (bestStart === -1)
+    return hex(groups);
+  return `${hex(groups.slice(0, bestStart))}::${hex(groups.slice(bestStart + bestLength))}`;
+};
+var encoder = new TextEncoder();
+var header = (version, peer, sni) => {
+  const source = parsePeer(peer);
+  return version === "v1" ? v1(source) : v2(source, sni);
+};
+var v1 = (source) => {
+  if (!source)
+    return encoder.encode("PROXY UNKNOWN\r\n");
+  const [protocol, destination] = source.family === 4 ? ["TCP4", "0.0.0.0"] : ["TCP6", "::"];
+  return encoder.encode(`PROXY ${protocol} ${formatAddress(source)} ${destination} ${source.port} ${PUBLIC_PORT}\r
+`);
+};
+var v2 = (source, sni) => {
+  const authority = encoder.encode(sni);
+  const tlv = authority.length > 0 && authority.length <= 255 ? 3 + authority.length : 0;
+  const addresses = source === void 0 ? 0 : source.family === 4 ? 12 : 36;
+  const length = addresses + tlv;
+  const out = new Uint8Array(16 + length);
+  const view = new DataView(out.buffer);
+  out.set(V2_SIGNATURE, 0);
+  out[12] = source ? V2_PROXY : V2_LOCAL;
+  out[13] = source === void 0 ? V2_UNSPEC : source.family === 4 ? V2_TCP4 : V2_TCP6;
+  view.setUint16(14, length);
+  let offset = 16;
+  if (source) {
+    const size = source.bytes.length;
+    out.set(source.bytes, offset);
+    offset += size * 2;
+    view.setUint16(offset, source.port);
+    view.setUint16(offset + 2, PUBLIC_PORT);
+    offset += 4;
+  }
+  if (tlv > 0) {
+    out[offset] = PP2_TYPE_AUTHORITY;
+    view.setUint16(offset + 1, authority.length);
+    out.set(authority, offset + 3);
+  }
+  return out;
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/routes.js
+var ROOT_ROUTE2 = names_exports.ROOT_ROUTE;
+var ROUTE_LABEL_PATTERN = names_exports.LABEL_PATTERN;
+var isValidRouteName = (name) => names_exports.isValidRoute(name);
+var publicUrl = (route, hostname) => `https://${names_exports.publicHostname(route, hostname)}`;
+var publicUrls = (routes, hostname) => Object.fromEntries(Object.keys(routes).map((route) => [route, publicUrl(route, hostname)]));
+
+// ../../node_modules/@opentunnel/client/dist/effect/tunnel.js
+var VERSION = "0.1.0";
+var MAX_CONNS = 256;
+var HIGH_WATER_MARK = 1024 * 1024;
+var LOW_WATER_MARK = 256 * 1024;
+var STALLED_CHANNEL_BYTES = 8 * 1024 * 1024;
+var DAY_MS = 24 * 60 * 60 * 1e3;
+var CERTIFICATE_CHECK_FRESH_MS = 12 * 60 * 60 * 1e3;
+var CERTIFICATE_CHECK_DUE_MS = 60 * 1e3;
+var RENEWAL_WINDOW_MS = 30 * DAY_MS;
+var OpenTunnelAttachError = class extends Error {
+  code;
+  constructor(code) {
+    super(code === bridge_protocol_exports.BridgeErrorCode.ROUTE_CONFLICT ? `Bridge attach failed: ${code} (another client holds a route)` : `Bridge attach failed: ${code}`);
+    this.code = code;
+  }
+};
+var fatalAttachCodes = /* @__PURE__ */ new Set([
+  bridge_protocol_exports.BridgeErrorCode.BAD_TOKEN,
+  bridge_protocol_exports.BridgeErrorCode.CERT_NOT_READY
+]);
+var ROUTE_KEYS = /* @__PURE__ */ new Set(["target", "proxyProtocol"]);
+var resolveRoute = (name, value) => {
+  if (!isValidRouteName(name))
+    throw new Error(`Invalid route name '${name}'`);
+  let target = value;
+  let proxyProtocol;
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    for (const key of Object.keys(value)) {
+      if (!ROUTE_KEYS.has(key)) {
+        throw new Error(`Unknown option '${key}' for route '${name}': expected target or proxyProtocol`);
+      }
+    }
+    const options = value;
+    if (options.target === void 0)
+      throw new Error(`Route '${name}' has no target`);
+    target = options.target;
+    if (options.proxyProtocol !== void 0) {
+      if (!proxy_protocol_exports.isVersion(options.proxyProtocol)) {
+        throw new Error(`Invalid proxyProtocol '${String(options.proxyProtocol)}' for route '${name}': use "v1" or "v2"`);
+      }
+      proxyProtocol = options.proxyProtocol;
+    }
+  }
+  const parsed = typeof target === "string" ? names_exports.parseTarget(target) : void 0;
+  if (!parsed)
+    throw new Error(`Invalid target '${String(target)}' for route '${name}': use host:port`);
+  return proxyProtocol === void 0 ? { target: parsed } : { target: parsed, proxyProtocol };
+};
+var validateRoutes = (routes) => {
+  for (const [name, value] of Object.entries(routes))
+    resolveRoute(name, value);
+};
+var resolveRoutes = (routes) => new Map(Object.entries(routes).map(([name, value]) => [name, resolveRoute(name, value)]));
+var secureContextFor = (identity) => Tls.createSecureContext({
+  key: identity.privateKey,
+  cert: `${identity.certificate}
+${identity.chain}`
+});
+var sameNames = (left, right) => {
+  const a = Object.keys(left).sort();
+  const b = Object.keys(right).sort();
+  return a.length === b.length && a.every((name, index) => name === b[index]);
+};
+var backoff = (attempt2) => {
+  const base = Math.min(bridge_protocol_exports.BridgeTiming.RECONNECT_BACKOFF_MIN_MS * 2 ** Math.min(attempt2, 16), bridge_protocol_exports.BridgeTiming.RECONNECT_BACKOFF_MAX_MS);
+  return Math.round(base / 2 + Math.random() * (base / 2));
+};
+var Tunnel = class {
+  options;
+  routes;
+  resolved;
+  identity;
+  secureContext;
+  refreshTimer;
+  refreshAbort = new AbortController();
+  transport;
+  session;
+  shutdown = false;
+  wake;
+  status;
+  ready;
+  closed;
+  constructor(options) {
+    this.options = options;
+    this.resolved = resolveRoutes(options.routes);
+    this.transport = options.transport ?? makeTransport();
+    this.routes = { ...options.routes };
+    this.identity = options.identity;
+    this.secureContext = secureContextFor(options.identity);
+    this.status = {
+      state: "connecting",
+      hostname: options.identity.hostname,
+      routes: this.routes,
+      connections: 0
+    };
+    let ready;
+    let failed;
+    this.ready = new Promise((resolve, reject) => {
+      ready = resolve;
+      failed = reject;
+    });
+    this.closed = this.run(ready).then(() => ready(), (error) => {
+      failed(error);
+      throw error;
+    });
+    this.ready.catch(() => void 0);
+    void this.refreshCertificate();
+  }
+  /**
+   * Fetches the server's current certificate and, when the server has
+   * renewed it, uses it for new connections. Checks on start, then on a timer.
+   */
+  async refreshCertificate() {
+    if (this.shutdown)
+      return;
+    try {
+      const url = new URL(`/api/tunnel/${encodeURIComponent(this.identity.id)}/certificate`, this.options.api);
+      const response = await (this.transport.fetch ?? fetch)(url, {
+        headers: { authorization: `Bearer ${this.identity.token}` },
+        signal: this.refreshAbort.signal
+      });
+      const body = response.ok ? await response.json() : void 0;
+      const state = body?.state;
+      if (state?.type === "ready" && state.certificate && state.expiry && state.certificate !== this.identity.certificate) {
+        const renewed = {
+          ...this.identity,
+          certificate: state.certificate,
+          chain: state.chain ?? "",
+          certificateExpiry: new Date(state.expiry)
+        };
+        this.secureContext = secureContextFor(renewed);
+        this.identity = renewed;
+        this.options.onRenewed?.(renewed);
+        this.emit({ type: "certificate-renewed", expiry: state.expiry });
+      }
+    } catch {
+    }
+    if (this.shutdown)
+      return;
+    const due = this.identity.certificateExpiry.getTime() - Date.now() < RENEWAL_WINDOW_MS;
+    this.refreshTimer = setTimeout(() => void this.refreshCertificate(), due ? CERTIFICATE_CHECK_DUE_MS : CERTIFICATE_CHECK_FRESH_MS);
+    this.refreshTimer.unref?.();
+  }
+  getStatus() {
+    return { ...this.status, routes: { ...this.status.routes } };
+  }
+  getUrls() {
+    return publicUrls(this.routes, this.identity.hostname);
+  }
+  /**
+   * Replaces the routes. Changing only targets applies to new connections
+   * immediately; adding or removing names re-attaches the bridge.
+   */
+  setRoutes(routes) {
+    const resolved = resolveRoutes(routes);
+    const previous = this.routes;
+    this.resolved = resolved;
+    this.routes = { ...routes };
+    this.status.routes = this.routes;
+    if (!sameNames(previous, this.routes))
+      this.session?.end({ type: "routes-changed" });
+    this.wake?.();
+  }
+  close() {
+    this.shutdown = true;
+    clearTimeout(this.refreshTimer);
+    this.refreshAbort.abort();
+    this.session?.end({ type: "shutdown" });
+    this.wake?.();
+    return this.closed.catch(() => void 0);
+  }
+  emit(event) {
+    this.options.onEvent(event);
+  }
+  sleep(ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        resolve();
+      }
+      this.wake = done;
+    }).finally(() => {
+      this.wake = void 0;
+    });
+  }
+  async run(onReady) {
+    let attempt2 = 0;
+    try {
+      while (!this.shutdown) {
+        if (Object.keys(this.routes).length === 0) {
+          this.status.state = "waiting-routes";
+          await this.sleep(2 ** 31 - 1);
+          continue;
+        }
+        this.status.state = "connecting";
+        this.emit({ type: "connecting", attempt: attempt2 });
+        const session = new Session(this.options, this.transport, this.routes, () => this.secureContext, {
+          emit: (event) => this.emit(event),
+          route: (route) => this.resolved.get(route),
+          attached: (sessionID) => {
+            this.status.state = "connected";
+            this.status.session = sessionID;
+            this.status.lastError = void 0;
+            this.status.connectedAt = Date.now();
+            onReady();
+          },
+          connections: (count) => {
+            this.status.connections = count;
+          }
+        });
+        this.session = session;
+        const end = await session.run();
+        this.session = void 0;
+        this.status.session = void 0;
+        this.status.connections = 0;
+        if (end.type === "shutdown")
+          break;
+        if (end.type === "fatal")
+          throw end.error;
+        if (end.type === "routes-changed") {
+          this.emit({ type: "disconnected", reason: "routes changed" });
+          attempt2 = 0;
+          continue;
+        }
+        if (end.attached)
+          attempt2 = 0;
+        this.emit({ type: "disconnected", reason: end.error });
+        const delay = backoff(attempt2);
+        attempt2++;
+        this.status.state = "reconnecting";
+        this.status.lastError = end.error;
+        this.emit({ type: "reconnecting", attempt: attempt2, delayMs: delay });
+        await this.sleep(delay);
+      }
+      this.status.state = "stopped";
+      this.emit({ type: "stopped" });
+    } catch (error) {
+      this.status.state = "stopped";
+      this.status.lastError = error instanceof Error ? error.message : String(error);
+      this.emit({ type: "stopped", error: this.status.lastError });
+      throw error;
+    }
+  }
+};
+var Session = class {
+  options;
+  transport;
+  routes;
+  secureContext;
+  hooks;
+  socket;
+  finish;
+  channels = /* @__PURE__ */ new Map();
+  drainWaiters = [];
+  drainTimer;
+  heartbeat;
+  attachTimeout;
+  lastReceived = Date.now();
+  attached = false;
+  constructor(options, transport, routes, secureContext, hooks) {
+    this.options = options;
+    this.transport = transport;
+    this.routes = routes;
+    this.secureContext = secureContext;
+    this.hooks = hooks;
+  }
+  run() {
+    return new Promise((resolve) => {
+      this.finish = resolve;
+      const url = new URL(`/api/tunnel/${encodeURIComponent(this.options.identity.id)}/connect`, this.options.api);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      let socket;
+      try {
+        socket = this.transport.webSocket(url, [bridge_protocol_exports.WEBSOCKET_SUBPROTOCOL], {
+          "user-agent": USER_AGENT
+        });
+      } catch (error) {
+        this.end({ type: "fatal", error: error instanceof Error ? error : new Error(String(error)) });
+        return;
+      }
+      socket.binaryType = "arraybuffer";
+      this.socket = socket;
+      this.attachTimeout = setTimeout(() => this.end({ type: "retry", error: "bridge attach timed out", attached: false }), bridge_protocol_exports.BridgeTiming.CONNECT_TIMEOUT_MS);
+      socket.addEventListener("open", () => {
+        this.sendControl({
+          type: "attach",
+          token: this.options.identity.token,
+          transport: "ws",
+          routes: Object.keys(this.routes).sort(),
+          client: { version: VERSION, max_conns: MAX_CONNS }
+        });
+      });
+      socket.addEventListener("message", (event) => {
+        this.lastReceived = Date.now();
+        if (typeof event.data === "string")
+          this.onControl(event.data);
+        else
+          this.onData(new Uint8Array(event.data));
+      });
+      socket.addEventListener("close", (event) => {
+        const reason = `${event.code} ${event.reason}`.trim();
+        this.end({ type: "retry", error: `bridge closed: ${reason}`, attached: this.attached });
+      });
+    });
+  }
+  end(end) {
+    const finish = this.finish;
+    if (!finish)
+      return;
+    this.finish = void 0;
+    clearTimeout(this.attachTimeout);
+    clearInterval(this.heartbeat);
+    clearInterval(this.drainTimer);
+    for (const waiter of this.drainWaiters.splice(0))
+      waiter();
+    for (const channel of [...this.channels.values()])
+      channel.destroy("bridge disconnected");
+    if (this.socket && this.socket.readyState <= WebSocket.OPEN)
+      this.socket.close(1e3);
+    finish(end);
+  }
+  onControl(text) {
+    const decoded = bridge_protocol_exports.decodeServerMessage(text);
+    if (Option2.isNone(decoded))
+      return;
+    const message = decoded.value;
+    if (!this.attached) {
+      if (message.type === "attached") {
+        this.attached = true;
+        clearTimeout(this.attachTimeout);
+        const heartbeatMs = Math.max(message.heartbeat_ms, 1e3);
+        const idleTimeoutMs = Math.max(message.idle_timeout_ms, 5e3);
+        this.heartbeat = setInterval(() => {
+          if (Date.now() - this.lastReceived > idleTimeoutMs) {
+            this.end({ type: "retry", error: "bridge idle timeout", attached: true });
+            return;
+          }
+          this.sendControl({ type: "ping", time_sent: Date.now() });
+        }, heartbeatMs);
+        this.hooks.attached(message.session);
+        this.hooks.emit({ type: "connected", session: message.session, routes: [...message.routes] });
+      } else if (message.type === "attach_error") {
+        const conflict = message.code === bridge_protocol_exports.BridgeErrorCode.ROUTE_CONFLICT;
+        if (conflict)
+          this.hooks.emit({ type: "route-conflict", routes: Object.keys(this.routes).sort() });
+        this.end(fatalAttachCodes.has(message.code) || conflict && this.options.onRouteConflict === "fail" ? { type: "fatal", error: new OpenTunnelAttachError(message.code) } : { type: "retry", error: `attach failed: ${message.code}`, attached: false });
+      }
+      return;
+    }
+    switch (message.type) {
+      case "open":
+        return this.open(message.conn, message.sni, message.peer);
+      case "end":
+        return this.channels.get(message.conn)?.endInbound();
+      case "reset":
+        return this.channels.get(message.conn)?.destroy(message.code, false);
+      case "ping":
+        return this.sendControl({ type: "pong", time_sent: message.time_sent });
+      case "drain":
+        return this.end({ type: "retry", error: `server draining: ${message.reason}`, attached: true });
+    }
+  }
+  onData(frame) {
+    const parsed = bridge_protocol_exports.parseDataFrame(frame);
+    if (!parsed)
+      return;
+    this.channels.get(parsed.conn)?.push(parsed.payload);
+  }
+  open(conn, sni, peer) {
+    const route = names_exports.routeForSni(sni, this.options.identity.hostname);
+    const resolved = route === void 0 ? void 0 : this.hooks.route(route);
+    if (route === void 0 || !resolved) {
+      this.sendControl({ type: "reset", conn, code: bridge_protocol_exports.BridgeErrorCode.UNKNOWN_ROUTE });
+      return;
+    }
+    if (this.channels.size >= MAX_CONNS) {
+      this.sendControl({ type: "reset", conn, code: bridge_protocol_exports.BridgeErrorCode.TOO_MANY_CONNECTIONS });
+      return;
+    }
+    const preamble = resolved.proxyProtocol === void 0 ? void 0 : proxy_protocol_exports.header(resolved.proxyProtocol, peer, sni);
+    const channel = new Channel(conn, route, resolved.target, preamble, this.secureContext(), this);
+    this.channels.set(conn, channel);
+    this.hooks.connections(this.channels.size);
+    this.hooks.emit({ type: "connection-opened", conn, route, peer });
+  }
+  /** Called by a channel once it has fully closed. */
+  closed(channel, error) {
+    if (this.channels.get(channel.conn) !== channel)
+      return;
+    this.channels.delete(channel.conn);
+    this.hooks.connections(this.channels.size);
+    this.hooks.emit({
+      type: "connection-closed",
+      conn: channel.conn,
+      route: channel.route,
+      ...error === void 0 ? {} : { error }
+    });
+  }
+  sendControl(message) {
+    if (this.socket?.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify(message));
+  }
+  /** Sends data for a connection; `done` runs once the WebSocket can take more. */
+  sendData(conn, data, done) {
+    const socket = this.socket;
+    if (!this.finish || socket?.readyState !== WebSocket.OPEN) {
+      done(new Error("bridge closed"));
+      return;
+    }
+    for (let offset = 0; offset < data.byteLength; offset += bridge_protocol_exports.DataFrame.MAX_PAYLOAD_SIZE) {
+      const chunk = data.subarray(offset, offset + bridge_protocol_exports.DataFrame.MAX_PAYLOAD_SIZE);
+      socket.send(bridge_protocol_exports.buildDataFrame(conn, chunk));
+    }
+    if (socket.bufferedAmount < HIGH_WATER_MARK) {
+      done();
+      return;
+    }
+    this.drainWaiters.push(() => done());
+    this.drainTimer ??= setInterval(() => {
+      if (this.socket && this.socket.bufferedAmount > LOW_WATER_MARK && this.finish)
+        return;
+      clearInterval(this.drainTimer);
+      this.drainTimer = void 0;
+      for (const waiter of this.drainWaiters.splice(0))
+        waiter();
+    }, 5);
+  }
+};
+var Channel = class {
+  conn;
+  route;
+  session;
+  raw;
+  tls;
+  upstream;
+  done = false;
+  constructor(conn, route, target, preamble, secureContext, session) {
+    this.conn = conn;
+    this.route = route;
+    this.session = session;
+    this.raw = new Duplex({
+      allowHalfOpen: true,
+      read() {
+      },
+      write: (chunk, _encoding, callback) => session.sendData(conn, chunk, callback),
+      final: (callback) => {
+        session.sendControl({ type: "end", conn });
+        callback();
+      }
+    });
+    this.tls = new Tls.TLSSocket(this.raw, {
+      isServer: true,
+      secureContext
+    });
+    this.tls.on("secure", () => {
+      const upstream = Net2.connect({ host: target.host, port: target.port, allowHalfOpen: true });
+      this.upstream = upstream;
+      upstream.setNoDelay(true);
+      if (preamble)
+        upstream.write(preamble);
+      upstream.on("error", (error) => this.destroy(upstream.connecting ? bridge_protocol_exports.BridgeErrorCode.UPSTREAM_CONNECT_FAILED : bridge_protocol_exports.BridgeErrorCode.UPSTREAM_IO_ERROR, true, error.message));
+      this.tls.pipe(upstream);
+      upstream.pipe(this.tls);
+    });
+    this.tls.on("error", (error) => this.destroy(bridge_protocol_exports.BridgeErrorCode.UPSTREAM_IO_ERROR, true, error.message));
+    this.tls.on("close", () => this.finish(void 0));
+  }
+  push(payload) {
+    if (this.done)
+      return;
+    if (this.raw.readableLength > STALLED_CHANNEL_BYTES) {
+      this.destroy(bridge_protocol_exports.BridgeErrorCode.UPSTREAM_IO_ERROR, true, "local connection stalled");
+      return;
+    }
+    this.raw.push(payload);
+  }
+  endInbound() {
+    if (!this.done)
+      this.raw.push(null);
+  }
+  /** Aborts the connection, optionally telling the server. */
+  destroy(code, notify = true, error = code) {
+    if (this.done)
+      return;
+    if (notify)
+      this.session.sendControl({ type: "reset", conn: this.conn, code });
+    this.finish(error);
+  }
+  finish(error) {
+    if (this.done)
+      return;
+    this.done = true;
+    this.upstream?.destroy();
+    this.tls.destroy();
+    this.raw.destroy();
+    this.session.closed(this, error);
+  }
+};
+
+// ../../node_modules/@opentunnel/client/dist/effect/client.js
+var profileName = (options) => options?.profile ?? "default";
+var describeApiError = (cause) => {
+  if (HttpClientError2.isHttpClientError(cause)) {
+    const response = cause.response;
+    if (!response)
+      return cause.message;
+    const message = api_retry_exports.statusMessage(response.status, "");
+    return message.startsWith("HTTP ") ? message : `${message} (HTTP ${response.status})`;
+  }
+  if (typeof cause === "object" && cause !== null) {
+    const { _tag, message } = cause;
+    if (typeof _tag === "string" && typeof message === "string")
+      return `${_tag}: ${message}`;
+  }
+  return cause instanceof Error ? cause.message : void 0;
+};
+var clientError = (message, cause) => {
+  const detail = describeApiError(cause);
+  return new OpenTunnelClientError({ message: detail ? `${message}: ${detail}` : message, cause });
+};
+var tunnelError = (message, cause) => {
+  const detail = describeApiError(cause);
+  return new OpenTunnelClientError({
+    message: detail ? `${message}: ${detail}` : message,
+    ...cause instanceof OpenTunnelAttachError ? { code: cause.code } : {},
+    cause
+  });
+};
+var isTransient = (cause) => HttpClientError2.isHttpClientError(cause) && (cause.reason._tag === "TransportError" || cause.response !== void 0 && api_retry_exports.retryableStatus(cause.response.status, "idempotent"));
+var privateKeyPem = (buffer) => {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (const byte of bytes)
+    binary += String.fromCharCode(byte);
+  const body = btoa(binary);
+  return `-----BEGIN PRIVATE KEY-----
+${body.match(/.{1,64}/g)?.join("\n") ?? body}
+-----END PRIVATE KEY-----
+`;
+};
+var transportFor = (proxy) => {
+  try {
+    return makeTransport(proxy);
+  } catch (cause) {
+    throw new OpenTunnelClientError({ message: cause instanceof Error ? cause.message : String(cause), cause });
+  }
+};
+var OpenTunnelClient = class _OpenTunnelClient extends Context3.Service()("@opentunnel/client/OpenTunnelClient") {
+  static layer(options = {}) {
+    const storage = options.storage ?? xdg();
+    const transport = transportFor(options.proxy);
+    const apiOption = options.api ?? (process.env.OPENTUNNEL_API || "https://opentunnel.xyz");
+    return Layer2.effect(_OpenTunnelClient, Effect3.gen(function* () {
+      const api = yield* OpenTunnelApiClient;
+      const apiUrl = new URL(apiOption);
+      const get = Effect3.fn("OpenTunnelClient.tunnel.get")(function* (input) {
+        return yield* storage.load(profileName(input));
+      });
+      const completePending = Effect3.fn("OpenTunnelClient.tunnel.completePending")(function* (options2) {
+        const authorized = yield* api.authorized(tunnel_exports.Token.make(options2.pending.token));
+        yield* Effect3.sync(() => options2.onProgress?.("requesting-certificate"));
+        yield* authorized.tunnel["tunnel.bindCertificate"]({
+          params: { id: tunnel_exports.ID.make(options2.pending.id) },
+          payload: { csr: options2.pending.csr }
+        }).pipe(
+          // A resumed provision may already have an issuance in flight.
+          Effect3.catchTag("CertificateInProgressError", () => Effect3.void),
+          Effect3.mapError((cause) => clientError("Failed to start certificate issuance", cause))
+        );
+        const certificate = yield* Effect3.gen(function* () {
+          while (true) {
+            yield* Effect3.sync(() => options2.onProgress?.("waiting-certificate"));
+            const value = yield* authorized.tunnel["tunnel.getCertificate"]({
+              params: { id: tunnel_exports.ID.make(options2.pending.id) }
+            }).pipe(Effect3.mapError((cause) => clientError("Failed to read certificate", cause)));
+            if (value.state.type === "ready")
+              return value.state;
+            if (value.state.type === "failed") {
+              return yield* new OpenTunnelClientError({
+                message: `Certificate issuance failed: ${value.state.reason}`
+              });
+            }
+            yield* Effect3.sleep("2 seconds");
+          }
+        });
+        const identity = {
+          id: options2.pending.id,
+          hostname: options2.pending.hostname,
+          token: options2.pending.token,
+          privateKey: options2.pending.privateKey,
+          certificate: certificate.certificate,
+          chain: certificate.chain,
+          certificateExpiry: new Date(certificate.expiry)
+        };
+        yield* Effect3.sync(() => options2.onProgress?.("saving-identity"));
+        yield* storage.save(options2.profile, identity);
+        yield* Effect3.sync(() => options2.onProgress?.("ready"));
+        return identity;
+      });
+      const provision = Effect3.fn("OpenTunnelClient.tunnel.provision")(function* (options2) {
+        yield* Effect3.sync(() => options2.onProgress?.("generating-key"));
+        const keys = yield* Effect3.tryPromise({
+          try: () => crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]),
+          catch: (cause) => clientError("Failed to generate certificate key", cause)
+        });
+        yield* Effect3.sync(() => options2.onProgress?.("generating-csr"));
+        const csr = yield* Effect3.tryPromise({
+          try: () => certificateRequest(options2.hostname, keys),
+          catch: (cause) => clientError("Failed to generate certificate request", cause)
+        });
+        const exported = yield* Effect3.tryPromise({
+          try: () => crypto.subtle.exportKey("pkcs8", keys.privateKey),
+          catch: (cause) => clientError("Failed to export certificate key", cause)
+        });
+        const pending2 = {
+          id: String(options2.id),
+          hostname: options2.hostname,
+          token: options2.token,
+          privateKey: privateKeyPem(exported),
+          csr
+        };
+        yield* storage.savePending(options2.profile, pending2);
+        return yield* completePending({
+          profile: options2.profile,
+          pending: pending2,
+          onProgress: options2.onProgress
+        });
+      });
+      const create2 = Effect3.fn("OpenTunnelClient.tunnel.create")(function* (input) {
+        const profile = profileName(input);
+        if (yield* storage.load(profile)) {
+          return yield* new OpenTunnelClientError({
+            message: `Profile '${profile}' already has a tunnel`
+          });
+        }
+        const pending2 = yield* storage.loadPending(profile);
+        if (pending2) {
+          yield* Effect3.sync(() => input?.onProgress?.("resuming-certificate"));
+          return yield* completePending({ profile, pending: pending2, onProgress: input?.onProgress });
+        }
+        yield* Effect3.sync(() => input?.onProgress?.("creating-tunnel"));
+        const created = yield* api.client.tunnel["tunnel.create"]({
+          payload: {}
+        }).pipe(Effect3.mapError((cause) => clientError("Failed to create tunnel", cause)));
+        return yield* provision({
+          profile,
+          id: created.tunnel.id,
+          hostname: String(created.tunnel.hostname),
+          token: created.token,
+          onProgress: input?.onProgress
+        });
+      });
+      const ensure = Effect3.fn("OpenTunnelClient.tunnel.ensure")(function* (input) {
+        const existing = yield* get(input);
+        if (!existing)
+          return yield* create2(input);
+        const progress = (stage) => Effect3.sync(() => input?.onProgress?.(stage));
+        yield* progress("checking-certificate");
+        const authorized = yield* api.authorized(tunnel_exports.Token.make(existing.token));
+        const certificate = yield* authorized.tunnel["tunnel.getCertificate"]({
+          params: { id: tunnel_exports.ID.make(existing.id) }
+        }).pipe(
+          // The API is unreachable even after retries: a certificate that has not expired still serves, and a
+          // running tunnel checks for a renewed one itself.
+          Effect3.catchIf((cause) => isTransient(cause) && existing.certificateExpiry.getTime() > Date.now(), () => Effect3.succeed(void 0)),
+          Effect3.mapError((cause) => clientError("Failed to read certificate", cause))
+        );
+        if (!certificate) {
+          yield* progress("ready");
+          return existing;
+        }
+        const state = certificate.state;
+        if (state.type === "ready" && state.certificate !== existing.certificate) {
+          const renewed = {
+            ...existing,
+            certificate: state.certificate,
+            chain: state.chain,
+            certificateExpiry: new Date(state.expiry)
+          };
+          yield* progress("saving-identity");
+          yield* storage.save(profileName(input), renewed);
+          yield* progress("ready");
+          return renewed;
+        }
+        if (state.type !== "failed") {
+          yield* progress("ready");
+          return existing;
+        }
+        return yield* provision({
+          profile: profileName(input),
+          id: tunnel_exports.ID.make(existing.id),
+          hostname: existing.hostname,
+          token: tunnel_exports.Token.make(existing.token),
+          onProgress: input?.onProgress
+        });
+      });
+      const pending = Effect3.fn("OpenTunnelClient.tunnel.pending")(function* (input) {
+        const value = yield* storage.loadPending(profileName(input));
+        return value ? { id: value.id, hostname: value.hostname } : void 0;
+      });
+      const resume = Effect3.fn("OpenTunnelClient.tunnel.resume")(function* (input) {
+        const profile = profileName(input);
+        const value = yield* storage.loadPending(profile);
+        if (!value)
+          return void 0;
+        yield* Effect3.sync(() => input?.onProgress?.("resuming-certificate"));
+        return yield* completePending({ profile, pending: value, onProgress: input?.onProgress });
+      });
+      const client = {
+        profile: { list: storage.profiles },
+        tunnel: {
+          list: storage.list,
+          get,
+          pending,
+          resume,
+          create: create2,
+          ensure,
+          remove: Effect3.fn("OpenTunnelClient.tunnel.remove")(function* (input) {
+            const profile = profileName(input);
+            const identity = yield* storage.load(profile);
+            if (!identity)
+              return;
+            const authorized = yield* api.authorized(tunnel_exports.Token.make(identity.token));
+            yield* authorized.tunnel["tunnel.remove"]({
+              params: { id: tunnel_exports.ID.make(identity.id) }
+            }).pipe(Effect3.mapError((cause) => clientError("Failed to remove tunnel", cause)));
+            yield* storage.remove(profile);
+          }),
+          connect: Effect3.fn("OpenTunnelClient.tunnel.connect")(function* (input) {
+            yield* Effect3.try({
+              try: () => validateRoutes(input.routes),
+              catch: (cause) => clientError(cause instanceof Error ? cause.message : "Invalid routes", cause)
+            });
+            const identity = yield* ensure({ profile: input.profile });
+            const events = yield* Queue.unbounded();
+            const tunnel = yield* Effect3.acquireRelease(Effect3.sync(() => new Tunnel({
+              api: apiUrl,
+              identity,
+              routes: input.routes,
+              onRouteConflict: input.onRouteConflict,
+              transport,
+              onEvent: (event) => {
+                input.onEvent?.(event);
+                Queue.offerUnsafe(events, event);
+                if (event.type === "stopped")
+                  Queue.endUnsafe(events);
+              },
+              onRenewed: (renewed) => {
+                Effect3.runFork(storage.save(profileName(input), renewed).pipe(Effect3.ignore));
+              }
+            })), (tunnel2) => Effect3.promise(() => tunnel2.close()).pipe(Effect3.andThen(Queue.end(events))));
+            yield* Effect3.tryPromise({
+              try: () => tunnel.ready,
+              catch: (cause) => tunnelError("Failed to connect tunnel", cause)
+            }).pipe(
+              // Stop attaching now rather than when the caller's scope closes.
+              Effect3.onInterrupt(() => Effect3.promise(() => tunnel.close()))
+            );
+            return {
+              tunnel: identity,
+              events: Stream.fromQueue(events),
+              status: Effect3.sync(() => tunnel.getStatus()),
+              urls: Effect3.sync(() => tunnel.getUrls()),
+              setRoutes: (routes) => Effect3.try({
+                try: () => tunnel.setRoutes(routes),
+                catch: (cause) => clientError(cause instanceof Error ? cause.message : "Invalid routes", cause)
+              }),
+              closed: Effect3.tryPromise({
+                try: () => tunnel.closed,
+                catch: (cause) => tunnelError("Tunnel stopped", cause)
+              }),
+              close: Effect3.promise(() => tunnel.close())
+            };
+          })
+        }
+      };
+      return client;
+    })).pipe(Layer2.provide(OpenTunnelApiClient.layer({
+      api: apiOption,
+      ...transport.fetch ? { fetch: transport.fetch } : {}
+    })));
+  }
+};
+
+// ../../node_modules/@opentunnel/client/dist/promise/storage.js
+import { Effect as Effect4 } from "effect";
+var EffectStorageSymbol = Symbol.for("@opentunnel/client/EffectStorage");
+var attempt = (message, run) => Effect4.tryPromise({
+  try: run,
+  catch: (cause) => new OpenTunnelStorageError({ message, cause })
+});
+function toEffectStorage(storage) {
+  if (EffectStorageSymbol in storage)
+    return storage[EffectStorageSymbol];
+  return {
+    profiles: () => attempt("Failed to list profiles", () => storage.profiles()),
+    load: (profile) => attempt(`Failed to load tunnel identity for ${profile}`, () => storage.load(profile)),
+    save: (profile, tunnel) => attempt(`Failed to save tunnel identity for ${profile}`, () => storage.save(profile, tunnel)),
+    loadPending: (profile) => attempt(`Failed to load pending tunnel identity for ${profile}`, () => storage.loadPending(profile)),
+    savePending: (profile, tunnel) => attempt(`Failed to save pending tunnel identity for ${profile}`, () => storage.savePending(profile, tunnel)),
+    remove: (profile) => attempt(`Failed to remove tunnel identity for ${profile}`, () => storage.remove(profile)),
+    list: () => attempt("Failed to list tunnels", () => storage.list())
+  };
+}
+
+// ../../node_modules/@opentunnel/client/dist/promise/client.js
+function create(options = {}) {
+  const effectOptions = {
+    api: options.api,
+    ...options.proxy === void 0 ? {} : { proxy: options.proxy },
+    ...options.store ? { storage: toEffectStorage(options.store) } : {}
+  };
+  const runtime2 = ManagedRuntime.make(OpenTunnelClient.layer(effectOptions));
+  const withClient = (f) => runtime2.runPromise(Effect5.flatMap(OpenTunnelClient, f));
+  return {
+    profile: { list: () => withClient((client) => client.profile.list()) },
+    tunnel: {
+      list: () => withClient((client) => client.tunnel.list()),
+      get: (input) => withClient((client) => client.tunnel.get(input)),
+      pending: (input) => withClient((client) => client.tunnel.pending(input)),
+      resume: (input) => withClient((client) => client.tunnel.resume(input)),
+      create: (input) => withClient((client) => client.tunnel.create(input)),
+      ensure: (input) => withClient((client) => client.tunnel.ensure(input)),
+      remove: (input) => withClient((client) => client.tunnel.remove(input)),
+      connect: async (input) => {
+        const signal = input.signal;
+        signal?.throwIfAborted();
+        const scope = await runtime2.runPromise(Scope.make());
+        const closeScope = () => runtime2.runPromise(Scope.close(scope, Exit.void));
+        const connection = await runtime2.runPromise(Effect5.flatMap(OpenTunnelClient, (client) => client.tunnel.connect(input)).pipe(Effect5.provideService(Scope.Scope, scope)), signal ? { signal } : void 0).catch(async (error) => {
+          await closeScope();
+          if (signal?.aborted)
+            throw signal.reason;
+          throw error;
+        });
+        const close = () => runtime2.runPromise(connection.close).finally(closeScope);
+        if (signal?.aborted) {
+          await close();
+          throw signal.reason;
+        }
+        signal?.addEventListener("abort", () => void close(), { once: true });
+        return {
+          tunnel: connection.tunnel,
+          events: Stream2.toAsyncIterable(connection.events),
+          status: () => runtime2.runSync(connection.status),
+          get urls() {
+            return runtime2.runSync(connection.urls);
+          },
+          setRoutes: (routes) => runtime2.runPromise(connection.setRoutes(routes)),
+          closed: runtime2.runPromise(connection.closed).finally(closeScope),
+          close
+        };
+      }
+    },
+    dispose: () => runtime2.dispose()
+  };
+}
+
+// src/preview.ts
+function isLoopbackHost(host) {
+  const value = host.toLowerCase();
+  return value === "localhost" || value === "127.0.0.1" || value === "0.0.0.0" || value === "::1" || value === "[::1]";
+}
+function parseTarget2(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+    if (!Number.isFinite(port) || port <= 0 || port > 65535) return null;
+    const host = isLoopbackHost(url.hostname) ? "127.0.0.1" : url.hostname;
+    return { host, port };
+  } catch {
+    return null;
+  }
+}
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+}
+var BROWSER_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+function startPreviewProxy(targetHost, targetPort, getPublicOrigin) {
+  const localHostHeader = `localhost:${targetPort}`;
+  const localOrigin = `http://localhost:${targetPort}`;
+  const rewriteFromPublic = (value) => {
+    if (!value) return value;
+    const pub = getPublicOrigin();
+    if (pub && value.startsWith(pub)) return localOrigin + value.slice(pub.length);
+    return value;
+  };
+  const forwardedHeaders = (raw) => {
+    const out = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (value === void 0) continue;
+      if (key === "host") {
+        out.host = localHostHeader;
+        continue;
+      }
+      if (key === "origin" || key === "referer") {
+        const text = Array.isArray(value) ? value[0] : value;
+        out[key] = rewriteFromPublic(text) ?? value;
+        continue;
+      }
+      out[key] = value;
+    }
+    if (!out.host) out.host = localHostHeader;
+    return out;
+  };
+  const server = http.createServer((req, res) => {
+    const headers = forwardedHeaders(req.headers);
+    const upstream = http.request(
+      { host: targetHost, port: targetPort, method: req.method, path: req.url, headers },
+      (up) => {
+        const out = {};
+        for (const [key, value] of Object.entries(up.headers)) {
+          if (value === void 0) continue;
+          const lower = key.toLowerCase();
+          if (lower === "x-frame-options" || lower === "content-security-policy" || lower === "content-security-policy-report-only") continue;
+          if (lower === "location" && typeof value === "string") {
+            try {
+              const parsed = new URL(value);
+              if (isLoopbackHost(parsed.hostname) && Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80)) === targetPort) {
+                const pub = getPublicOrigin();
+                out[key] = pub ? pub + parsed.pathname + parsed.search + parsed.hash : value;
+                continue;
+              }
+            } catch {
+            }
+          }
+          out[key] = value;
+        }
+        res.writeHead(up.statusCode || 502, out);
+        up.pipe(res);
+      }
+    );
+    upstream.on("error", (error) => {
+      if (!res.headersSent) res.writeHead(502, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        `<html><body style="font-family:system-ui,sans-serif;padding:24px;line-height:1.5"><h3>Preview can't reach the dev server</h3><p>${escapeHtml(String(error?.message ?? error))}</p><p>Is it still running on port ${targetPort}?</p></body></html>`
+      );
+    });
+    req.on("aborted", () => upstream.destroy());
+    req.pipe(upstream);
+  });
+  server.on("upgrade", (req, socket, head) => {
+    const upstream = net.connect(targetPort, targetHost, () => {
+      const headers = forwardedHeaders(req.headers);
+      let raw = `${req.method || "GET"} ${req.url || "/"} HTTP/${req.httpVersion}\r
+`;
+      for (const [key, value] of Object.entries(headers)) {
+        if (Array.isArray(value)) for (const item of value) raw += `${key}: ${item}\r
+`;
+        else raw += `${key}: ${value}\r
+`;
+      }
+      raw += "\r\n";
+      upstream.write(raw);
+      if (head && head.length > 0) upstream.write(head);
+      upstream.pipe(socket);
+      socket.pipe(upstream);
+    });
+    const destroy = () => {
+      upstream.destroy();
+      socket.destroy();
+    };
+    upstream.on("error", destroy);
+    socket.on("error", destroy);
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address2 = server.address();
+      if (!address2 || typeof address2 === "string") {
+        server.close();
+        reject(new Error("Could not allocate a preview proxy port"));
+        return;
+      }
+      resolve({ server, port: address2.port });
+    });
+  });
+}
+async function probeTunnel(tunnelUrl) {
+  for (let attempt2 = 0; attempt2 < 3; attempt2++) {
+    try {
+      const res = await fetch(tunnelUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(6e3),
+        headers: { "user-agent": BROWSER_UA, accept: "text/html,application/xhtml+xml,*/*;q=0.8" }
+      });
+      const text = res.status >= 400 ? (await res.text()).slice(0, 4e3) : "";
+      if (res.status >= 200 && res.status < 400) return { ok: true, status: res.status };
+      if (/blocked request|host.*not allowed|allowedHosts/i.test(text)) return { ok: false, blockedHost: true, status: res.status };
+      return { ok: true, status: res.status };
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+  }
+  return { ok: false };
+}
+var PreviewTunnels = class {
+  enabled;
+  profile;
+  debug;
+  client = null;
+  clientChecked = false;
+  unavailable = false;
+  lastFailureAt = 0;
+  active = /* @__PURE__ */ new Map();
+  pending = /* @__PURE__ */ new Map();
+  constructor(options) {
+    this.enabled = options.enabled;
+    this.profile = options.profile || process.env.OPENTUNNEL_PROFILE || "default";
+    this.debug = options.debug ?? (() => {
+    });
+  }
+  get isEnabled() {
+    return this.enabled && !this.unavailable;
+  }
+  async ensureClient() {
+    if (!this.enabled || this.unavailable) return null;
+    if (this.client) return this.client;
+    if (this.clientChecked) return this.client;
+    this.clientChecked = true;
+    try {
+      const client = create();
+      this.client = client;
+      const identity = await client.tunnel.get({ profile: this.profile });
+      if (!identity) {
+        this.debug("no existing OpenTunnel identity for profile", this.profile);
+        this.unavailable = true;
+        return null;
+      }
+      return client;
+    } catch (error) {
+      this.debug("OpenTunnel client unavailable", String(error));
+      this.unavailable = true;
+      return null;
+    }
+  }
+  /** Currently active public URL for this session's target, if any. */
+  activeUrl(sessionID, targetUrl) {
+    const entry = this.active.get(sessionID);
+    return entry && entry.targetUrl === targetUrl ? entry.tunnelUrl : null;
+  }
+  /** Path of the live preview if a tunnel failed because the dev server rejected the tunnel host. */
+  lastError(sessionID) {
+    return this.errors.get(sessionID) ?? "";
+  }
+  errors = /* @__PURE__ */ new Map();
+  /** Attach (or reuse) a public HTTPS route for this session's preview target. Resolves null on failure. */
+  async ensure(sessionID, targetUrl) {
+    if (!this.enabled) return null;
+    const existing = this.active.get(sessionID);
+    if (existing && existing.targetUrl === targetUrl) return existing.tunnelUrl;
+    if (existing) await this.close(sessionID);
+    const inFlight = this.pending.get(sessionID);
+    if (inFlight && inFlight.targetUrl === targetUrl) return inFlight.promise;
+    if (Date.now() - this.lastFailureAt < 15e3) return null;
+    const promise = this.connectSession(sessionID, targetUrl).finally(() => {
+      const current = this.pending.get(sessionID);
+      if (current && current.promise === promise) this.pending.delete(sessionID);
+    });
+    this.pending.set(sessionID, { targetUrl, promise });
+    return promise;
+  }
+  async connectSession(sessionID, targetUrl) {
+    this.errors.delete(sessionID);
+    const client = await this.ensureClient();
+    if (!client) return null;
+    const target = parseTarget2(targetUrl);
+    if (!target) return null;
+    let publicOrigin = "";
+    let proxy = null;
+    let connection = null;
+    const route = `pv${crypto2.randomBytes(6).toString("hex")}`;
+    try {
+      proxy = await startPreviewProxy(target.host, target.port, () => publicOrigin);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9e3);
+      try {
+        connection = await client.tunnel.connect({
+          profile: this.profile,
+          routes: { [route]: `127.0.0.1:${proxy.port}` },
+          onRouteConflict: "fail",
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      const tunnelUrl = connection.urls[route];
+      if (!tunnelUrl) throw new Error("tunnel route URL missing");
+      publicOrigin = new URL(tunnelUrl).origin;
+      const probe = await probeTunnel(tunnelUrl);
+      if (probe.blockedHost) {
+        this.errors.set(sessionID, "blocked-host");
+        throw new Error("dev server rejected the tunnel host");
+      }
+      if (!probe.ok) throw new Error("tunnel URL did not answer");
+      const entry = {
+        targetUrl,
+        tunnelUrl,
+        proxy: proxy.server,
+        proxyPort: proxy.port,
+        connection,
+        route
+      };
+      this.active.delete(sessionID);
+      this.active.set(sessionID, entry);
+      while (this.active.size > 6) {
+        const oldest = this.active.keys().next().value;
+        if (!oldest || oldest === sessionID) break;
+        await this.close(oldest);
+      }
+      this.debug("tunnel preview ready", sessionID, tunnelUrl);
+      return tunnelUrl;
+    } catch (error) {
+      this.debug("tunnel preview failed", String(error));
+      this.lastFailureAt = Date.now();
+      try {
+        if (connection) await connection.close();
+      } catch {
+      }
+      try {
+        proxy?.server.close();
+      } catch {
+      }
+      return null;
+    }
+  }
+  async close(sessionID) {
+    this.errors.delete(sessionID);
+    const entry = this.active.get(sessionID);
+    if (!entry) return;
+    this.active.delete(sessionID);
+    try {
+      await entry.connection.close();
+    } catch {
+    }
+    try {
+      entry.proxy.close();
+    } catch {
+    }
+    try {
+      entry.proxy.closeAllConnections?.();
+    } catch {
+    }
+  }
+  async dispose() {
+    await Promise.all([...this.active.keys()].map((key) => this.close(key)));
+    try {
+      await this.client?.dispose();
+    } catch {
+    }
+    this.client = null;
+  }
+};
+
 // src/util.ts
-import crypto from "node:crypto";
+import crypto3 from "node:crypto";
 import path2 from "node:path";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
@@ -7801,7 +10079,7 @@ function samePath(a, b) {
   return dirKey(a) === dirKey(b);
 }
 function sha1(s) {
-  return crypto.createHash("sha1").update(s).digest("hex");
+  return crypto3.createHash("sha1").update(s).digest("hex");
 }
 function fileId(directory, relPath) {
   return sha1(`${dirKey(directory)}\0${relPath}`).slice(0, 16);
@@ -7925,6 +10203,7 @@ function normalizeOptions(raw) {
     pwaUrl: HOSTED_PWA_URL,
     webPush: true,
     nativePush: true,
+    tunnelPreview: true,
     notify: "changes",
     maxDeliverables: 300,
     maxChanges: 500
@@ -7942,6 +10221,7 @@ function normalizeOptions(raw) {
     pwaUrl,
     webPush: typeof o.webPush === "boolean" ? o.webPush : defaults.webPush,
     nativePush: typeof o.nativePush === "boolean" ? o.nativePush : defaults.nativePush,
+    tunnelPreview: typeof o.tunnelPreview === "boolean" ? o.tunnelPreview : defaults.tunnelPreview,
     notify,
     maxDeliverables: typeof o.maxDeliverables === "number" && o.maxDeliverables > 0 ? Math.floor(o.maxDeliverables) : defaults.maxDeliverables,
     maxChanges: typeof o.maxChanges === "number" && o.maxChanges > 0 ? Math.floor(o.maxChanges) : defaults.maxChanges
@@ -7976,7 +10256,7 @@ function sessionDeepLink(pwaUrl, sessionID) {
 }
 
 // src/index.ts
-var VERSION = "0.3.0";
+var VERSION2 = "0.4.0";
 var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits. When you build or work on a website or web app and a dev server is running (or you open a page for the user to see), call the pocket.preview tool with its URL (for example http://localhost:5173) so the user gets a Live button in Pocket. Prefer binding dev servers to 0.0.0.0 (for example add --host) so the user's phone can reach the preview on the local network.";
 function lanAddresses() {
   const out = [];
@@ -8077,6 +10357,7 @@ var index_default = Plugin.define({
     const debug = (...args) => {
       if (process.env.OPENCODE_POCKET_DEBUG === "1") console.error("[opencode-pocket]", ...args);
     };
+    const previewTunnels = new PreviewTunnels({ enabled: options.tunnelPreview !== false, debug });
     if (options.webPush) {
       await mutateState((state) => {
         if (!state.vapid) state.vapid = generateVapid();
@@ -8219,7 +10500,7 @@ var index_default = Plugin.define({
       info: async () => {
         const state = await readState();
         return compact({
-          version: VERSION,
+          version: VERSION2,
           appUrl: options.pwaUrl ?? void 0,
           webPush: options.webPush,
           nativePush: options.nativePush,
@@ -8233,7 +10514,15 @@ var index_default = Plugin.define({
         if (!sessionID) return {};
         const state = await readState();
         const entry = state.previews?.[sessionID];
-        return compact({ url: entry?.url, title: entry?.title });
+        if (!entry?.url) return {};
+        const active = previewTunnels.activeUrl(sessionID, entry.url);
+        if (!active && options.tunnelPreview !== false) {
+          void previewTunnels.ensure(sessionID, entry.url).then((tunnelUrl) => {
+            if (tunnelUrl) emitUpdated("preview");
+          }).catch(() => {
+          });
+        }
+        return compact({ url: active ?? entry.url, title: entry.title });
       },
       setPreview: async (input) => {
         const data = input ?? {};
@@ -8245,12 +10534,19 @@ var index_default = Plugin.define({
           state.previews[data.sessionID] = compact({ url, title, at: Date.now() });
           trimState(state, options.maxDeliverables, options.maxChanges);
         });
+        let publicUrl2 = url;
+        if (options.tunnelPreview !== false) {
+          const tunnelUrl = await previewTunnels.ensure(data.sessionID, url).catch(() => null);
+          if (tunnelUrl) publicUrl2 = tunnelUrl;
+        }
         emitUpdated("preview");
-        return compact({ ok: true, url, title });
+        return compact({ ok: true, url: publicUrl2, title });
       },
       clearPreview: async (input) => {
         const { sessionID } = input ?? {};
         if (!sessionID) return { ok: false };
+        await previewTunnels.close(sessionID).catch(() => {
+        });
         await mutateState((state) => {
           if (state.previews) delete state.previews[sessionID];
         });
@@ -8460,10 +10756,25 @@ ${lines.join("\n")}`;
             state.previews[sessionID] = compact({ url, title, at: Date.now() });
             trimState(state, options.maxDeliverables, options.maxChanges);
           });
+          let tunnelUrl = null;
+          if (options.tunnelPreview !== false) {
+            try {
+              tunnelUrl = await previewTunnels.ensure(sessionID, url);
+            } catch {
+              tunnelUrl = null;
+            }
+          }
           emitUpdated("preview");
+          if (tunnelUrl) {
+            return {
+              content: `Live preview ready over HTTPS: ${tunnelUrl} \u2014 routed through this computer's OpenTunnel tunnel, so it opens in Pocket's Live viewer on the phone from any network (with HMR live reload). The route is temporary and closes when the preview changes or OpenCode stops.`,
+              metadata: { url: tunnelUrl, target: url, title, tunneled: true }
+            };
+          }
+          const blocked = previewTunnels.lastError(sessionID) === "blocked-host";
           return {
-            content: `Live preview set for this chat: ${url}. The user now sees a Live button at the top of this chat in Pocket (on their phone, localhost is replaced with this computer's LAN address automatically). If the page is not reachable from the phone, make sure the dev server listens on 0.0.0.0.`,
-            metadata: { url, title }
+            content: `Live preview set for this chat: ${url}. The user sees a Live button at the top of this chat in Pocket (on their phone, localhost is replaced with this computer's LAN address; no HTTPS tunnel was available). ` + (blocked ? `The dev server rejected the tunnel host \u2014 allow ".opentunnel.xyz" in its allowed hosts (Vite: server.allowedHosts) and call pocket.preview again. ` : "") + `If the page is not reachable from the phone, make sure the dev server listens on 0.0.0.0 and that the phone is on the same Wi-Fi.`,
+            metadata: { url, target: url, title, tunneled: false }
           };
         }
       });
@@ -8587,12 +10898,12 @@ ${lines.join("\n")}`;
           if (!sessionID) continue;
           if (!await ownsSession(sessionID)) continue;
           const key = dirKey(locationDir);
-          const set = activeByDir.get(key) ?? /* @__PURE__ */ new Set();
-          if (!set.has(sessionID)) {
-            set.add(sessionID);
+          const set2 = activeByDir.get(key) ?? /* @__PURE__ */ new Set();
+          if (!set2.has(sessionID)) {
+            set2.add(sessionID);
             turnStarts.set(sessionID, Date.now());
           }
-          activeByDir.set(key, set);
+          activeByDir.set(key, set2);
           debug("execution started", sessionID);
           continue;
         }
@@ -8646,6 +10957,7 @@ ${lines.join("\n")}`;
     });
     return () => {
       controller.abort();
+      void previewTunnels.dispose();
     };
   }
 });

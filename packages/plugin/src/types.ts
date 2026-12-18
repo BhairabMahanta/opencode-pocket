@@ -80,6 +80,8 @@ export interface PocketOptions {
   webPush: boolean;
   /** Send extra phone notifications through OpenCode's native push relay (official app). */
   nativePush: boolean;
+  /** Expose Live previews over the existing OpenTunnel HTTPS identity when available. */
+  tunnelPreview?: boolean;
   /** When to send notifications. */
   notify: "changes" | "always" | "off";
   maxDeliverables: number;
@@ -90,6 +92,7 @@ export const DEFAULT_OPTIONS: PocketOptions = {
   pwaUrl: "https://bhairabmahanta.github.io/opencode-pocket/",
   webPush: true,
   nativePush: true,
+  tunnelPreview: true,
   notify: "changes",
   maxDeliverables: 300,
   maxChanges: 500,

@@ -6,7 +6,7 @@ The server plugin for [OpenCode Pocket](https://github.com/BhairabMahanta/openco
 
 - **Auto-detects files your agent creates or changes** in a session (no git required) — tracks tool writes (`write`/`edit`/`patch`) and scans the workspace at the end of each turn for files modified since the turn started, so shell/Python-generated PDFs and reports are caught too.
 - **`pocket_share` tool** — the agent can mark deliverables (PDF, Word, Excel, images, archives, reports…) and returns tap-to-open links you can put in the chat.
-- **`pocket_preview` tool** — the agent registers the live URL of a website/dev server it's building (e.g. `http://localhost:5173`); Pocket shows a **Live** button in the chat that opens it in a viewer/browser, rewriting localhost to your computer's LAN address.
+- **`pocket_preview` tool** — the agent registers the live URL of a website/dev server it's building (e.g. `http://localhost:5173`); Pocket shows a **Live** button in the chat. When this computer already has an OpenTunnel identity (`opencode pair --remote` / `opentunnel`), the plugin attaches a temporary HTTPS route to that tunnel via a local rewriting proxy (Host/Origin rewritten to localhost, WebSocket HMR forwarded), so the page opens inside Pocket from any network. Without a tunnel it falls back to the LAN address (`localhost` → this computer's LAN IP).
 - **Web Push notifications** to your Pocket PWA when a prompt finishes or files change (VAPID keys are generated and stored locally for you).
 - **Native push notifications** through OpenCode's own phone notification relay, when available.
 - **RPC methods** for the Pocket app: `info`, `deliverables`, `changes`, `share`, `remove`, `clearChanges`, `subscribe`, `unsubscribe`, `testNotification`.
@@ -70,6 +70,7 @@ npm run build:plugin
 | `pwaUrl`          | `https://bhairabmahanta.github.io/opencode-pocket/` | Public URL of the Pocket PWA used for tap-to-open links (`""` disables links). |
 | `webPush`         | `true`         | Send Web Push notifications to subscribed Pocket apps.                      |
 | `nativePush`      | `true`         | Send extra notifications through OpenCode's native phone push relay.        |
+| `tunnelPreview`   | `true`         | Route Live previews through the existing OpenTunnel identity as a temporary HTTPS URL when one is available (falls back to LAN otherwise). |
 | `notify`          | `"changes"`    | `"changes"` (notify when files changed), `"always"` (also plain prompt-finished), `"off"`. |
 | `maxDeliverables` | `300`          | Maximum files kept in the Pocket library.                                   |
 | `maxChanges`      | `500`          | Maximum session change records kept.                                        |
@@ -81,7 +82,7 @@ The plugin registers the `pocket` RPC group (`POST /api/rpc/pocket/<method>` wit
 | Method                  | Input                                                   | Output                                                         |
 | ----------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
 | `info`                  | `{}`                                                    | version, app URL, push capability, VAPID public key, subscriber count, LAN addresses |
-| `preview`               | `{ sessionID }`                                         | `{ url?, title? }` — live preview registered for this session |
+| `preview`               | `{ sessionID }`                                         | `{ url?, title? }` — live preview for this session (HTTPS tunnel URL when active, LAN URL otherwise) |
 | `setPreview`            | `{ sessionID, url, title? }`                            | `{ ok, url?, title? }`                                        |
 | `clearPreview`          | `{ sessionID }`                                         | `{ ok }`                                                       |
 | `deliverables`          | `{}`                                                    | `{ items: Deliverable[] }`                                     |
