@@ -30,6 +30,13 @@ const paths: Record<string, ReactNode> = {
       <path d="M5 12h14" />
     </>
   ),
+  image: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.6" />
+      <circle cx="8.4" cy="9.4" r="1.5" fill="currentColor" stroke="none" />
+      <path d="M4.5 16.6l4.5-4.1a1.4 1.4 0 0 1 1.9 0l2.9 2.6 1.8-1.6a1.4 1.4 0 0 1 1.9 0l3 2.7" />
+    </>
+  ),
   share: (
     <>
       <path d="M12 3.5v11.5" />

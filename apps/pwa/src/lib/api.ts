@@ -29,6 +29,13 @@ export interface Connection {
   label?: string;
 }
 
+/** A file attached to a prompt — OpenCode accepts data: URLs (up to 20 MB) or server file: URLs. */
+export interface PromptFileInput {
+  uri: string;
+  name?: string;
+  description?: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -188,10 +195,21 @@ export class Api {
     return { data: data?.data ?? [], cursor: data?.cursor };
   }
 
-  async prompt(sessionID: string, text: string, delivery?: "steer" | "queue"): Promise<void> {
+  async prompt(
+    sessionID: string,
+    text: string,
+    options: { delivery?: "steer" | "queue"; files?: PromptFileInput[] } = {},
+  ): Promise<void> {
+    const files = options.files?.length
+      ? options.files.map((file) => ({
+          uri: file.uri,
+          name: file.name,
+          description: file.description,
+        }))
+      : undefined;
     await this.request(`/api/session/${encodeURIComponent(sessionID)}/prompt`, {
       method: "POST",
-      body: { text, delivery: delivery ?? undefined },
+      body: { text, files, delivery: options.delivery ?? undefined },
     });
   }
 

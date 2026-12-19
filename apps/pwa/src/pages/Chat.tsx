@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useApp } from "../state";
@@ -17,8 +26,10 @@ import {
 import { goBack, navigate } from "../lib/router";
 import { isSafeRoot, safeProjectDirs } from "../lib/safety";
 import { copyText } from "../lib/share";
+import { MAX_PROMPT_IMAGES, preparePromptImage, type ComposerAttachment } from "../lib/images";
 import type {
   AgentInfo,
+  ChatAttachment,
   ChatMessage,
   ChatPart,
   CommandInfo,
@@ -445,6 +456,9 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [permissions, setPermissions] = useState<PermissionRequest[]>([]);
   const [replyingPermission, setReplyingPermission] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
+  const [lightbox, setLightbox] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [live, setLive] = useState<Record<string, string>>({});
@@ -482,6 +496,7 @@ export function ChatSessionPage({ id }: { id: string }) {
   const pollBusyRef = useRef(false);
   const wakeTimer = useRef<number | undefined>(undefined);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const mountedRef = useRef(true);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -939,16 +954,76 @@ export function ChatSessionPage({ id }: { id: string }) {
     [api, id, offline, scheduleTimelineRefresh, scheduleUsageRefresh, toast],
   );
 
+  async function addFiles(files: File[]) {
+    if (offline) return;
+    const images = files.filter(
+      (file) => (file.type || "").startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)$/i.test(file.name || ""),
+    );
+    if (images.length === 0) {
+      if (files.length > 0) toast("Only photos and images can be attached.");
+      return;
+    }
+    const room = MAX_PROMPT_IMAGES - attachments.length;
+    if (room <= 0) {
+      toast(`You can attach up to ${MAX_PROMPT_IMAGES} photos per message.`);
+      return;
+    }
+    const batch = images.slice(0, room);
+    if (images.length > room) toast(`Up to ${MAX_PROMPT_IMAGES} photos per message — extra ones were skipped.`);
+    setAttaching(true);
+    try {
+      for (const file of batch) {
+        try {
+          const item = await preparePromptImage(file);
+          if (!mountedRef.current) return;
+          setAttachments((prev) => (prev.length >= MAX_PROMPT_IMAGES ? prev : [...prev, item]));
+        } catch (err: any) {
+          toast(err?.message ?? `Couldn't add ${file.name || "that photo"}`);
+        }
+      }
+    } finally {
+      if (mountedRef.current) setAttaching(false);
+    }
+  }
+
+  function onComposerPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(event.clipboardData?.files ?? []).filter((file) => (file.type || "").startsWith("image/"));
+    if (files.length > 0) {
+      event.preventDefault();
+      void addFiles(files);
+    }
+  }
+
+  /** Send a prompt — with optional photos attached, or run a slash command when no photos are attached. */
   const sendPrompt = useCallback(async () => {
     const text = draft.trim();
-    if (!text || sending || offline) return;
+    const files = attachments;
+    if ((!text && files.length === 0) || sending || attaching || offline) return;
     setSending(true);
     setDraft("");
+    if (files.length > 0) setAttachments([]);
     stickRef.current = true;
-    const ok = await deliverText(text);
-    if (!ok) setDraft(text);
+    let ok = false;
+    if (files.length > 0) {
+      try {
+        await api.prompt(id, text, { files: files.map((item) => ({ uri: item.dataUrl, name: item.name })) });
+        setBusy(true);
+        busySinceRef.current = Date.now();
+        scheduleTimelineRefresh(180);
+        scheduleUsageRefresh(900);
+        ok = true;
+      } catch (err: any) {
+        toast(err?.message ?? "Could not send message");
+      }
+    } else {
+      ok = await deliverText(text);
+    }
+    if (!ok) {
+      setDraft(text);
+      if (files.length > 0) setAttachments(files);
+    }
     setSending(false);
-  }, [deliverText, draft, offline, sending]);
+  }, [api, attaching, attachments, deliverText, draft, id, offline, scheduleTimelineRefresh, scheduleUsageRefresh, sending, toast]);
 
   // First message handed over from "New chat".
   useEffect(() => {
@@ -1398,7 +1473,7 @@ export function ChatSessionPage({ id }: { id: string }) {
                     </div>
                   </div>
                 )}
-                {messages.map(renderTimelineMessage)}
+                {messages.map((message) => renderTimelineMessage(message, setLightbox))}
                 {liveEntries.map(([messageID, text]) => (
                   <div className="chat-row assistant" key={`live-${messageID}`}>
                     <div className="chat-assistant">
@@ -1462,7 +1537,7 @@ export function ChatSessionPage({ id }: { id: string }) {
           </div>
 
           {!error && (
-            <>
+            <footer className="chat-composer">
               {showCommandMenu && (
                 <div className="command-menu" role="listbox" aria-label="Commands">
                   {commandSuggestions.map((item) => (
@@ -1480,7 +1555,38 @@ export function ChatSessionPage({ id }: { id: string }) {
                   ))}
                 </div>
               )}
-              <footer className="chat-composer">
+              {attachments.length > 0 && (
+                <div className="composer-attachments" aria-label="Attached photos">
+                  {attachments.map((item) => (
+                    <div className="composer-attachment" key={item.id}>
+                      <img src={item.dataUrl} alt={item.name} />
+                      <button
+                        type="button"
+                        className="composer-attachment-remove"
+                        onClick={() => setAttachments((prev) => prev.filter((entry) => entry.id !== item.id))}
+                        aria-label={`Remove ${item.name}`}
+                      >
+                        <Icon name="close" size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="composer-row">
+                <input
+                  ref={fileInputRef}
+                  className="composer-file"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  tabIndex={-1}
+                  aria-label="Attach photos"
+                  onChange={(event) => {
+                    const files = Array.from(event.target.files ?? []);
+                    event.target.value = "";
+                    if (files.length > 0) void addFiles(files);
+                  }}
+                />
                 <button
                   type="button"
                   className="composer-slash"
@@ -1489,6 +1595,16 @@ export function ChatSessionPage({ id }: { id: string }) {
                   title="Slash commands"
                 >
                   /
+                </button>
+                <button
+                  type="button"
+                  className="composer-slash composer-attach"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Attach photos"
+                  title="Attach photos"
+                  disabled={attaching || offline}
+                >
+                  {attaching ? <span className="spinner" /> : <Icon name="image" size={19} />}
                 </button>
                 <textarea
                   ref={composerRef}
@@ -1499,8 +1615,9 @@ export function ChatSessionPage({ id }: { id: string }) {
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={onComposerKeyDown}
+                  onPaste={onComposerPaste}
                   aria-label="Message"
-                  title="Enter adds a new line · Ctrl/Cmd+Enter sends"
+                  title="Enter adds a new line · Ctrl/Cmd+Enter sends · paste photos to attach"
                 />
                 {busy && (
                   <button type="button" className="btn btn-secondary btn-icon composer-btn" onClick={() => void stopTurn()} disabled={stopping} aria-label="Stop">
@@ -1511,13 +1628,13 @@ export function ChatSessionPage({ id }: { id: string }) {
                   type="button"
                   className="btn btn-primary btn-icon composer-btn"
                   onClick={() => void sendPrompt()}
-                  disabled={!draft.trim() || sending}
+                  disabled={(!draft.trim() && attachments.length === 0) || sending || attaching}
                   aria-label="Send message"
                 >
                   {sending ? <span className="spinner spinner-light" /> : <Icon name="arrowUp" size={20} />}
                 </button>
-              </footer>
-            </>
+              </div>
+            </footer>
           )}
         </>
       )}
@@ -1730,6 +1847,26 @@ export function ChatSessionPage({ id }: { id: string }) {
           <p className="sheet-hint">Switches the model for this chat — the same model list OpenCode uses.</p>
         </div>
       </Sheet>
+
+      {lightbox && (
+        <div
+          className="chat-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Attached photo"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            type="button"
+            className="chat-lightbox-close"
+            onClick={() => setLightbox(null)}
+            aria-label="Close photo"
+          >
+            <Icon name="close" size={20} />
+          </button>
+          <img src={lightbox} alt="Attached photo" onClick={(event) => event.stopPropagation()} />
+        </div>
+      )}
 
       {viewerOpen && previewTargetUrl && (
         <div className="preview-viewer" role="dialog" aria-label="Live preview">
@@ -1963,13 +2100,48 @@ function ToolCard({ part }: { part: ChatPart }) {
   );
 }
 
-function renderTimelineMessage(message: ChatMessage) {
+function attachmentImageSrc(file: ChatAttachment | undefined): string | null {
+  if (!file || !file.data || !file.mime) return null;
+  const mime = String(file.mime);
+  if (!mime.startsWith("image/")) return null;
+  const data = String(file.data);
+  return data.startsWith("data:") ? data : `data:${mime};base64,${data}`;
+}
+
+function renderTimelineMessage(message: ChatMessage, onOpenImage?: (src: string) => void) {
   if (message.type === "user") {
-    if (!message.text) return null;
+    const files = Array.isArray(message.files) ? message.files : [];
+    if (!message.text && files.length === 0) return null;
     return (
       <div className="chat-row user" key={message.id}>
         <div className="chat-bubble user">
-          <div className="chat-user-text">{message.text}</div>
+          {files.length > 0 && (
+            <div className="chat-user-files">
+              {files.map((file, index) => {
+                const src = attachmentImageSrc(file);
+                if (src) {
+                  return (
+                    <button
+                      type="button"
+                      className="chat-user-image"
+                      key={index}
+                      onClick={() => onOpenImage?.(src)}
+                      aria-label={`View photo${file.name ? ` ${file.name}` : ""}`}
+                    >
+                      <img src={src} alt={file.name || "Attached photo"} loading="lazy" />
+                    </button>
+                  );
+                }
+                return (
+                  <span className="chat-user-file" key={index}>
+                    <Icon name="inbox" size={13} />
+                    {file.name || file.mime || "file"}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {message.text && <div className="chat-user-text">{message.text}</div>}
         </div>
       </div>
     );

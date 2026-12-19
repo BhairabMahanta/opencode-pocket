@@ -51,7 +51,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 ## What you get
 
 - 🖥️ **Multiple computers** — save your desktop, laptop and more. Tap the **Pocket ▾** header to switch instantly: each computer gets its own chats, files, notifications and offline copies (kept separate on this phone).
-- 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, OpenCode slash commands (`/btw`, `/compact`, `/model`, `/new`, `/review`, custom…), Build/Plan mode switching, model picker, a live context-window meter and a **Live** button that opens the web page your agent is building.
+- 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, **photo attachments**, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, OpenCode slash commands (`/btw`, `/compact`, `/model`, `/new`, `/review`, custom…), Build/Plan mode switching, model picker, a live context-window meter and a **Live** button that opens the web page your agent is building.
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
 - 📥 **Offline copies on your phone** — saved files preview, share and download even when your computer is off.
@@ -83,6 +83,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
   - The preview refreshes when a turn ends; tap the URL bar to point the viewer at any other URL (saved per chat), including your own HTTPS tunnel.
 - **Stays in sync** — if the live event stream drops (phone sleep, network switch, tunnel hiccup), the open chat reconnects on resume and polls as a safety net (every ~2.5s during a turn, slowly while idle), and handles the server's `session.idle` event — so it never sits on "working" until you reopen it.
 - **Typing** — **Enter adds a new line** and the box grows as you type; tap the send button (or **Ctrl/Cmd+Enter** on a hardware keyboard) to send.
+- **Photos in prompts** — tap the image button next to `/` to pick photos from the gallery or camera (up to 4 per message), or paste a screenshot on desktop. Large camera shots are resized on-device (max 1600px JPEG) before upload; thumbnails show above the message box with a remove button. Sent photos appear inside your chat bubbles — tap one to view it full-screen. Image-only prompts work too; photos sent from the official app/desktop show up the same way.
 
 ### Where files come from
 

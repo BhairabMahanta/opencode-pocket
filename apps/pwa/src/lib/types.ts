@@ -147,12 +147,24 @@ export type ChatPart =
   | { type: "tool"; id?: string; name?: string; state?: ChatToolState }
   | { type: string; [key: string]: unknown };
 
+export interface ChatAttachment {
+  /** Base64 data (no data: prefix) for inline attachments stored on user messages. */
+  data?: string;
+  mime?: string;
+  name?: string;
+  description?: string;
+  source?: unknown;
+  [key: string]: unknown;
+}
+
 export interface ChatMessage {
   id: string;
   type: "user" | "assistant" | "idle" | "system" | "agent-switched" | string;
   time?: { created?: number };
   /** User messages carry text directly. */
   text?: string;
+  /** Photos/files attached to a user prompt. */
+  files?: ChatAttachment[];
   agent?: string;
   model?: { providerID?: string; id?: string; variant?: string };
   content?: ChatPart[];
