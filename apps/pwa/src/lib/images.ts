@@ -8,9 +8,14 @@ export interface ComposerAttachment {
   size: number;
   width?: number;
   height?: number;
+  /** Images show a thumbnail; other files show a file chip. */
+  kind: "image" | "file";
 }
 
-export const MAX_PROMPT_IMAGES = 4;
+export const MAX_PROMPT_FILES = 4;
+export const MAX_PROMPT_IMAGES = MAX_PROMPT_FILES;
+/** Non-image prompt attachments are sent inline as data: URLs; keep well under OpenCode's 20 MB/file limit. */
+const MAX_FILE_ATTACHMENT_BYTES = 13 * 1024 * 1024;
 const MAX_EDGE = 1600;
 const JPEG_QUALITY = 0.85;
 /** OpenCode accepts up to 20 MB per prompt file; keep some headroom. */
@@ -98,7 +103,7 @@ export async function preparePromptImage(file: File): Promise<ComposerAttachment
     const name = /\.gif$/i.test(file.name) || /\.png$/i.test(file.name) || /\.webp$/i.test(file.name) || /\.jpe?g$/i.test(file.name) || /\.svg$/i.test(file.name)
       ? file.name
       : `${baseName(file.name)}.${passthroughType === "image/png" ? "png" : passthroughType === "image/webp" ? "webp" : "jpg"}`;
-    return { id: makeId(), name, mime: passthroughType, dataUrl, size: file.size };
+    return { id: makeId(), name, mime: passthroughType, dataUrl, size: file.size, kind: "image" };
   }
 
   let image: LoadedImage;
@@ -143,6 +148,7 @@ export async function preparePromptImage(file: File): Promise<ComposerAttachment
       size: blob.size,
       width,
       height,
+      kind: "image",
     };
   } finally {
     try {
@@ -151,4 +157,35 @@ export async function preparePromptImage(file: File): Promise<ComposerAttachment
       // ignore
     }
   }
+}
+
+function looksLikeImageFile(file: File): boolean {
+  const type = (file.type || "").toLowerCase();
+  return type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)$/i.test(file.name || "");
+}
+
+/**
+ * Prepare any picked file for a chat prompt: images are resized as before; other files
+ * (PDF, docs, code, audio…) are sent inline as data: URLs up to ~13 MB. Larger files
+ * should be uploaded into a project folder from Browse instead.
+ */
+export async function preparePromptAttachment(file: File): Promise<ComposerAttachment> {
+  if (looksLikeImageFile(file)) return preparePromptImage(file);
+  if (file.size > MAX_FILE_ATTACHMENT_BYTES) {
+    throw new Error(
+      `${file.name || "That file"} is over 13 MB. Use Browse → Upload files to put it in a project folder, then mention its path in your prompt.`,
+    );
+  }
+  const dataUrl = await readAsDataUrl(file);
+  if (dataUrl.length > MAX_DATA_URL_CHARS) {
+    throw new Error(`${file.name || "That file"} is too large to attach (limit about 13 MB).`);
+  }
+  return {
+    id: makeId(),
+    name: file.name || "file",
+    mime: file.type || "application/octet-stream",
+    dataUrl,
+    size: file.size,
+    kind: "file",
+  };
 }

@@ -1,4 +1,4 @@
-// opencode-pocket v0.4.0
+// opencode-pocket v0.5.0
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7479,6 +7479,51 @@ var PocketRpc = Rpc.define({
         additionalProperties: false
       }
     },
+    upload: {
+      input: {
+        type: "object",
+        properties: {
+          directory: { type: "string" },
+          path: { type: "string" },
+          data: { type: "string" },
+          overwrite: { type: "boolean" }
+        },
+        required: ["directory", "path", "data"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          path: { type: "string" },
+          size: { type: "number" },
+          error: { type: "string" }
+        },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
+    mkdir: {
+      input: {
+        type: "object",
+        properties: {
+          directory: { type: "string" },
+          path: { type: "string" }
+        },
+        required: ["directory", "path"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          path: { type: "string" },
+          error: { type: "string" }
+        },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
     preview: {
       input: {
         type: "object",
@@ -10242,6 +10287,117 @@ function normalizePreviewUrl(raw) {
     return null;
   }
 }
+var DENY_WIN_TOP = [
+  /^\$recycle\.?bin(\/|$)/,
+  /^system volume information(\/|$)/,
+  /^windows(\/|$)/,
+  /^program files( \(x86\))?(\/|$)/,
+  /^programdata(\/|$)/,
+  /^recovery(\/|$)/,
+  /^perflogs(\/|$)/,
+  /^documents and settings(\/|$)/
+];
+var DENY_POSIX_TOP = /* @__PURE__ */ new Set([
+  "etc",
+  "bin",
+  "sbin",
+  "usr",
+  "boot",
+  "dev",
+  "proc",
+  "sys",
+  "run",
+  "root",
+  "snap",
+  "lost+found",
+  "lib",
+  "lib32",
+  "lib64",
+  "libx32",
+  "private",
+  "system",
+  "library",
+  "applications"
+]);
+var DENY_SEGMENTS = /* @__PURE__ */ new Set([
+  ".opencode-pocket",
+  ".playwright-mcp",
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".kube",
+  ".password-store"
+]);
+function hasSegmentSequence(segs, seq) {
+  outer: for (let i = 0; i + seq.length <= segs.length; i++) {
+    for (let j = 0; j < seq.length; j++) if (segs[i + j] !== seq[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+function isSafeProjectDirectory(dir) {
+  if (!dir) return false;
+  const raw = toPosix(dir.trim());
+  if (!raw || raw.startsWith("//")) return false;
+  const win = /^[a-zA-Z]:\//.test(raw);
+  if (!win && !raw.startsWith("/")) return false;
+  let p = raw.replace(/\/+$/g, "");
+  if (/^[a-zA-Z]:$/.test(p)) p += "/";
+  if (!p) p = "/";
+  const lower = p.toLowerCase();
+  if (win) {
+    if (/^[a-z]:\/$/.test(lower)) return false;
+    const rest = lower.slice(3);
+    if (!rest) return false;
+    for (const re of DENY_WIN_TOP) if (re.test(rest)) return false;
+    if (/^users\/[^/]+\/?$/.test(rest)) return false;
+    if (/^users\/[^/]+\/appdata(\/|$)/.test(rest)) return false;
+    if (/(^|\/)\.config\/opencode(\/|$)/.test(rest)) return false;
+    if (/(^|\/)\.local\/(share|state)\/opencode(\/|$)/.test(rest)) return false;
+    if (/(^|\/)\.cache\/opencode(\/|$)/.test(rest)) return false;
+    if (rest.split("/").some((seg) => DENY_SEGMENTS.has(seg))) return false;
+    return true;
+  }
+  if (p === "/") return false;
+  const segs = p.split("/").filter(Boolean).map((seg) => seg.toLowerCase());
+  if (segs.length === 0) return false;
+  for (const seq of [[".config", "opencode"], [".local", "share", "opencode"], [".local", "state", "opencode"], [".cache", "opencode"]]) {
+    if (hasSegmentSequence(segs, seq)) return false;
+  }
+  if (segs.some((seg) => DENY_SEGMENTS.has(seg))) return false;
+  const top = segs[0];
+  if (top === "run") return segs[1] === "media" && segs.length >= 5;
+  if (DENY_POSIX_TOP.has(top)) return false;
+  if (top === "home" || top === "users") return segs.length >= 3;
+  if (top === "var") return segs[1] === "www" && segs.length >= 3;
+  if (top === "opt" || top === "srv" || top === "tmp") return segs.length >= 2;
+  if (top === "mnt") {
+    if (segs.length <= 2) return false;
+    if (/^[a-z]$/.test(segs[1])) {
+      const rest = segs.slice(2).join("/");
+      for (const re of DENY_WIN_TOP) if (re.test(rest)) return false;
+      if (/^users\/[^/]+\/?$/.test(rest)) return false;
+    }
+    return true;
+  }
+  if (top === "media") return segs.length >= 4;
+  return true;
+}
+function safeRelativePath(input) {
+  if (!input) return null;
+  const s = toPosix(String(input)).trim();
+  if (!s || s.startsWith("/") || /^[a-zA-Z]:/.test(s)) return null;
+  const parts = [];
+  for (const seg of s.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === ".." || seg.includes("\0")) return null;
+    if (seg === ".git" || seg === ".opencode-pocket" || seg === ".playwright-mcp") return null;
+    if (process.platform === "win32" && /[<>:"|?*]/.test(seg)) return null;
+    if (process.platform === "win32" && /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(seg)) return null;
+    parts.push(seg);
+  }
+  return parts.length > 0 ? parts.join("/") : null;
+}
 function fileDeepLink(pwaUrl, params) {
   if (!pwaUrl) return null;
   const q = new URLSearchParams();
@@ -10256,7 +10412,7 @@ function sessionDeepLink(pwaUrl, sessionID) {
 }
 
 // src/index.ts
-var VERSION2 = "0.4.0";
+var VERSION2 = "0.5.0";
 var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits. When you build or work on a website or web app and a dev server is running (or you open a page for the user to see), call the pocket.preview tool with its URL (for example http://localhost:5173) so the user gets a Live button in Pocket. Prefer binding dev servers to 0.0.0.0 (for example add --host) so the user's phone can reach the preview on the local network.";
 function lanAddresses() {
   const out = [];
@@ -10358,6 +10514,39 @@ var index_default = Plugin.define({
       if (process.env.OPENCODE_POCKET_DEBUG === "1") console.error("[opencode-pocket]", ...args);
     };
     const previewTunnels = new PreviewTunnels({ enabled: options.tunnelPreview !== false, debug });
+    async function safeDirectoryRoot(directory) {
+      if (!isSafeProjectDirectory(directory)) return { error: "unsafe-directory" };
+      const root = path3.resolve(directory.trim());
+      try {
+        const stat = await fs2.stat(root);
+        if (!stat.isDirectory()) return { error: "not-a-directory" };
+      } catch {
+        return { error: "directory-not-found" };
+      }
+      return { root };
+    }
+    function insideRoot(realRoot, candidate) {
+      const relReal = path3.relative(realRoot, candidate);
+      return !!relReal && !relReal.startsWith("..") && !path3.isAbsolute(relReal);
+    }
+    async function parentStaysInside(root, relParent) {
+      const realRoot = await fs2.realpath(root).catch(() => null);
+      if (!realRoot) return false;
+      let current = root;
+      for (const seg of relParent.split("/").filter(Boolean)) {
+        current = path3.join(current, seg);
+        try {
+          const stat = await fs2.lstat(current);
+          const real = await fs2.realpath(current);
+          if (real !== realRoot && !insideRoot(realRoot, real)) return false;
+          if (!stat.isDirectory() && !stat.isSymbolicLink()) return false;
+        } catch (error) {
+          if (error?.code === "ENOENT") return true;
+          return false;
+        }
+      }
+      return true;
+    }
     if (options.webPush) {
       await mutateState((state) => {
         if (!state.vapid) state.vapid = generateVapid();
@@ -10508,6 +10697,69 @@ var index_default = Plugin.define({
           subscriptions: state.subscriptions.length,
           lanAddresses: lanAddresses()
         });
+      },
+      upload: async (input) => {
+        const data = input ?? {};
+        const rel = safeRelativePath(String(data.path ?? ""));
+        if (!rel) return { ok: false, error: "invalid-path" };
+        const dir = await safeDirectoryRoot(String(data.directory ?? ""));
+        if ("error" in dir) return { ok: false, error: dir.error };
+        const abs = path3.resolve(dir.root, rel);
+        const inside = path3.relative(dir.root, abs);
+        if (!inside || inside.startsWith("..") || path3.isAbsolute(inside)) return { ok: false, error: "invalid-path" };
+        const base64 = String(data.data ?? "");
+        if (!base64) return { ok: false, error: "empty-file" };
+        if (base64.length > 70 * 1024 * 1024) return { ok: false, error: "too-large" };
+        const buffer = Buffer.from(base64, "base64");
+        if (buffer.length === 0) return { ok: false, error: "empty-file" };
+        if (buffer.length > 50 * 1024 * 1024) return { ok: false, error: "too-large" };
+        const relParent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        if (!await parentStaysInside(dir.root, relParent)) return { ok: false, error: "invalid-path" };
+        const existing = await fs2.lstat(abs).catch(() => null);
+        if (existing) {
+          if (existing.isSymbolicLink() || existing.isDirectory()) return { ok: false, error: "invalid-path" };
+          if (data.overwrite === false) return { ok: false, error: "exists" };
+        }
+        try {
+          await fs2.mkdir(path3.dirname(abs), { recursive: true });
+          const realRoot = await fs2.realpath(dir.root);
+          const realParent = await fs2.realpath(path3.dirname(abs));
+          if (realParent !== realRoot && !insideRoot(realRoot, realParent)) return { ok: false, error: "invalid-path" };
+          await fs2.writeFile(abs, buffer);
+        } catch (error) {
+          const denied = error?.code === "EACCES" || error?.code === "EPERM";
+          return { ok: false, error: denied ? "permission-denied" : "write-failed" };
+        }
+        emitUpdated("upload");
+        return compact({ ok: true, path: rel, size: buffer.length });
+      },
+      mkdir: async (input) => {
+        const data = input ?? {};
+        const rel = safeRelativePath(String(data.path ?? ""));
+        if (!rel) return { ok: false, error: "invalid-path" };
+        const dir = await safeDirectoryRoot(String(data.directory ?? ""));
+        if ("error" in dir) return { ok: false, error: dir.error };
+        const abs = path3.resolve(dir.root, rel);
+        const inside = path3.relative(dir.root, abs);
+        if (!inside || inside.startsWith("..") || path3.isAbsolute(inside)) return { ok: false, error: "invalid-path" };
+        const relParent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        if (!await parentStaysInside(dir.root, relParent)) return { ok: false, error: "invalid-path" };
+        try {
+          const existing = await fs2.lstat(abs).catch(() => null);
+          if (existing) {
+            if (existing.isSymbolicLink()) {
+              const target = await fs2.stat(abs).catch(() => null);
+              return { ok: false, error: target?.isDirectory() ? "exists" : "file-exists" };
+            }
+            return { ok: false, error: existing.isDirectory() ? "exists" : "file-exists" };
+          }
+          await fs2.mkdir(abs, { recursive: true });
+        } catch (error) {
+          const denied = error?.code === "EACCES" || error?.code === "EPERM";
+          return { ok: false, error: denied ? "permission-denied" : "write-failed" };
+        }
+        emitUpdated("upload");
+        return compact({ ok: true, path: rel });
       },
       preview: async (input) => {
         const { sessionID } = input ?? {};

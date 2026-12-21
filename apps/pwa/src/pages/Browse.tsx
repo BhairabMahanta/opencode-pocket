@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { EmptyState, FileTile } from "../components/FileCard";
@@ -10,6 +10,46 @@ import type { FsEntry } from "../lib/types";
 
 function projectName(directory: string): string {
   return baseName(directory.replace(/\\/g, "/").replace(/\/+$/, ""));
+}
+
+const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = String(reader.result ?? "");
+      const comma = value.indexOf(",");
+      resolve(comma >= 0 ? value.slice(comma + 1) : value);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function uploadErrorMessage(code: string | undefined, name: string): string {
+  switch (code) {
+    case "too-large":
+      return `${name} is too large (the server limit is 50 MB).`;
+    case "exists":
+      return `${name} already exists.`;
+    case "file-exists":
+      return "A file with that name already exists.";
+    case "unsafe-directory":
+      return "That folder is outside Pocket's allowed projects.";
+    case "invalid-path":
+      return "That name is not allowed.";
+    case "permission-denied":
+      return "Permission denied writing to that folder.";
+    case "directory-not-found":
+      return "That folder no longer exists.";
+    case "empty-file":
+      return `${name} is empty.`;
+    case "write-failed":
+      return `Could not save ${name} on the computer.`;
+    default:
+      return `Could not upload ${name}. Update the opencode-pocket plugin on your computer and try again.`;
+  }
 }
 
 export function BrowsePage({ dir, path }: { dir?: string; path?: string }) {
@@ -117,13 +157,95 @@ function ProjectPicker() {
 }
 
 function FolderView({ dir, path }: { dir: string; path: string }) {
-  const { api } = useApp();
+  const { api, toast, offline } = useApp();
   const [entries, setEntries] = useState<FsEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [searchResults, setSearchResults] = useState<FsEntry[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+
+  async function uploadFiles(files: File[]) {
+    if (files.length === 0) return;
+    if (offline) {
+      toast("Offline — reconnect to upload files.");
+      return;
+    }
+    const existing = new Set((entries ?? []).map((entry) => baseName(entry.path).toLowerCase()));
+    let okCount = 0;
+    let skipped = 0;
+    let firstError = "";
+    setUploading(files.length > 1 ? `Uploading 1 of ${files.length}…` : "Uploading…");
+    try {
+      for (let index = 0; index < files.length; index++) {
+        const file = files[index]!;
+        const safeName = file.name.replace(/[\\/]/g, "_").trim() || "file";
+        if (index > 0) setUploading(`Uploading ${index + 1} of ${files.length}…`);
+        if (file.size > MAX_UPLOAD_BYTES) {
+          firstError ||= `${safeName} is over 40 MB — skipped.`;
+          continue;
+        }
+        if (existing.has(safeName.toLowerCase())) {
+          if (!window.confirm(`"${safeName}" already exists in this folder. Replace it?`)) {
+            skipped++;
+            continue;
+          }
+        }
+        try {
+          const data = await fileToBase64(file);
+          const target = path ? `${path}/${safeName}` : safeName;
+          const result = await api.uploadFile(dir, target, data, true);
+          if (result.ok) {
+            okCount++;
+            existing.add(safeName.toLowerCase());
+          } else {
+            firstError ||= uploadErrorMessage(result.error, safeName);
+          }
+        } catch (err: any) {
+          firstError ||= err?.message ?? `Could not upload ${safeName}`;
+        }
+      }
+    } finally {
+      setUploading(null);
+      if (okCount > 0) {
+        setReloadNonce((value) => value + 1);
+        toast(`Uploaded ${okCount} file${okCount === 1 ? "" : "s"} to ${path ? baseName(path) : projectName(dir)}`);
+      }
+      if (firstError) toast(firstError + (skipped > 0 ? ` (${skipped} skipped)` : ""));
+    }
+  }
+
+  async function createFolder() {
+    if (offline) {
+      toast("Offline — reconnect to create folders.");
+      return;
+    }
+    const raw = window.prompt("New folder name");
+    if (raw === null) return;
+    const name = raw.trim();
+    if (!name) return;
+    if (name === "." || name === ".." || /[\\/]/.test(name)) {
+      toast("Enter a folder name without slashes.");
+      return;
+    }
+    try {
+      const target = path ? `${path}/${name}` : name;
+      const result = await api.createFolder(dir, target);
+      if (result.ok) {
+        setReloadNonce((value) => value + 1);
+        toast(`Created folder “${name}”`);
+      } else if (result.error === "exists") {
+        toast(`A folder named “${name}” already exists.`);
+      } else {
+        toast(uploadErrorMessage(result.error, name));
+      }
+    } catch (err: any) {
+      toast(err?.message ?? "Could not create folder");
+    }
+  }
 
   useEffect(() => {
     setFilter("");
@@ -149,7 +271,7 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [api, dir, path]);
+  }, [api, dir, path, reloadNonce]);
 
   useEffect(() => {
     const q = filter.trim();
@@ -243,6 +365,38 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
               <Icon name="close" size={16} />
             </button>
           )}
+        </div>
+
+        <div className="browse-actions">
+          <input
+            ref={uploadInputRef}
+            type="file"
+            multiple
+            className="composer-file"
+            tabIndex={-1}
+            aria-label="Upload files to this folder"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (files.length > 0) void uploadFiles(files);
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={!!uploading || offline || loading}
+            onClick={() => uploadInputRef.current?.click()}
+          >
+            {uploading ? <span className="spinner" /> : <Icon name="plus" size={15} />}
+            {uploading || "Upload files"}
+          </button>
+          <button type="button" className="btn btn-ghost btn-small" disabled={!!uploading || offline || loading} onClick={() => void createFolder()}>
+            <Icon name="folder" size={15} />
+            New folder
+          </button>
+          <span className="browse-upload-note">
+            {offline ? "Offline — reconnect to upload" : `Uploads go to this folder on your computer · up to 40 MB each`}
+          </span>
         </div>
       </div>
 

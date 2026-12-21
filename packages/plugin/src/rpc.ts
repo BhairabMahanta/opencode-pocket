@@ -71,6 +71,51 @@ export const PocketRpc = Rpc.define({
         additionalProperties: false,
       },
     },
+    upload: {
+      input: {
+        type: "object",
+        properties: {
+          directory: { type: "string" },
+          path: { type: "string" },
+          data: { type: "string" },
+          overwrite: { type: "boolean" },
+        },
+        required: ["directory", "path", "data"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          path: { type: "string" },
+          size: { type: "number" },
+          error: { type: "string" },
+        },
+        required: ["ok"],
+        additionalProperties: false,
+      },
+    },
+    mkdir: {
+      input: {
+        type: "object",
+        properties: {
+          directory: { type: "string" },
+          path: { type: "string" },
+        },
+        required: ["directory", "path"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          path: { type: "string" },
+          error: { type: "string" },
+        },
+        required: ["ok"],
+        additionalProperties: false,
+      },
+    },
     preview: {
       input: {
         type: "object",

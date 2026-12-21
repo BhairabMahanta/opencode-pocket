@@ -311,6 +311,34 @@ export class Api {
     await this.rpc("clearPreview", { sessionID });
   }
 
+  /** Upload a file (base64, no data: prefix) into a folder of a project on the computer. */
+  async uploadFile(
+    directory: string,
+    path: string,
+    dataBase64: string,
+    overwrite = true,
+  ): Promise<{ ok: boolean; path?: string; size?: number; error?: string }> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const cleaned = cleanRelative(path);
+    if (!cleaned) throw new ApiError(400, "That path is not allowed.");
+    const result = await this.rpc<{ ok: boolean; path?: string; size?: number; error?: string }>("upload", {
+      directory,
+      path: cleaned,
+      data: dataBase64,
+      overwrite,
+    });
+    return result ?? { ok: false, error: "write-failed" };
+  }
+
+  /** Create a folder inside a project on the computer. */
+  async createFolder(directory: string, path: string): Promise<{ ok: boolean; path?: string; error?: string }> {
+    if (!isSafeRoot(directory)) throw new ApiError(403, "That folder is outside Pocket's allowed projects.");
+    const cleaned = cleanRelative(path);
+    if (!cleaned) throw new ApiError(400, "That path is not allowed.");
+    const result = await this.rpc<{ ok: boolean; path?: string; error?: string }>("mkdir", { directory, path: cleaned });
+    return result ?? { ok: false, error: "write-failed" };
+  }
+
   async interrupt(sessionID: string): Promise<void> {
     await this.request(`/api/session/${encodeURIComponent(sessionID)}/interrupt`, { method: "POST" });
   }

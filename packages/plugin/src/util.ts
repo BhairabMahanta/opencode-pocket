@@ -213,6 +213,101 @@ export function normalizePreviewUrl(raw: string): string | null {
   }
 }
 
+const DENY_WIN_TOP = [
+  /^\$recycle\.?bin(\/|$)/,
+  /^system volume information(\/|$)/,
+  /^windows(\/|$)/,
+  /^program files( \(x86\))?(\/|$)/,
+  /^programdata(\/|$)/,
+  /^recovery(\/|$)/,
+  /^perflogs(\/|$)/,
+  /^documents and settings(\/|$)/,
+];
+
+const DENY_POSIX_TOP = new Set([
+  "etc", "bin", "sbin", "usr", "boot", "dev", "proc", "sys", "run", "root", "snap",
+  "lost+found", "lib", "lib32", "lib64", "libx32", "private", "system", "library", "applications",
+]);
+
+const DENY_SEGMENTS = new Set([
+  ".opencode-pocket", ".playwright-mcp", ".ssh", ".gnupg", ".aws", ".kube", ".password-store",
+]);
+
+function hasSegmentSequence(segs: string[], seq: string[]): boolean {
+  outer: for (let i = 0; i + seq.length <= segs.length; i++) {
+    for (let j = 0; j < seq.length; j++) if (segs[i + j] !== seq[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/** Same safe-roots policy as the Pocket app: uploads are only allowed inside normal project folders. */
+export function isSafeProjectDirectory(dir: string): boolean {
+  if (!dir) return false;
+  const raw = toPosix(dir.trim());
+  if (!raw || raw.startsWith("//")) return false;
+  const win = /^[a-zA-Z]:\//.test(raw);
+  if (!win && !raw.startsWith("/")) return false;
+  let p = raw.replace(/\/+$/g, "");
+  if (/^[a-zA-Z]:$/.test(p)) p += "/";
+  if (!p) p = "/";
+  const lower = p.toLowerCase();
+  if (win) {
+    if (/^[a-z]:\/$/.test(lower)) return false;
+    const rest = lower.slice(3);
+    if (!rest) return false;
+    for (const re of DENY_WIN_TOP) if (re.test(rest)) return false;
+    if (/^users\/[^/]+\/?$/.test(rest)) return false;
+    if (/^users\/[^/]+\/appdata(\/|$)/.test(rest)) return false;
+    if (/(^|\/)\.config\/opencode(\/|$)/.test(rest)) return false;
+    if (/(^|\/)\.local\/(share|state)\/opencode(\/|$)/.test(rest)) return false;
+    if (/(^|\/)\.cache\/opencode(\/|$)/.test(rest)) return false;
+    if (rest.split("/").some((seg) => DENY_SEGMENTS.has(seg))) return false;
+    return true;
+  }
+  if (p === "/") return false;
+  const segs = p.split("/").filter(Boolean).map((seg) => seg.toLowerCase());
+  if (segs.length === 0) return false;
+  for (const seq of [[".config", "opencode"], [".local", "share", "opencode"], [".local", "state", "opencode"], [".cache", "opencode"]]) {
+    if (hasSegmentSequence(segs, seq)) return false;
+  }
+  if (segs.some((seg) => DENY_SEGMENTS.has(seg))) return false;
+  const top = segs[0]!;
+  if (top === "run") return segs[1] === "media" && segs.length >= 5;
+  if (DENY_POSIX_TOP.has(top)) return false;
+  if (top === "home" || top === "users") return segs.length >= 3;
+  if (top === "var") return segs[1] === "www" && segs.length >= 3;
+  if (top === "opt" || top === "srv" || top === "tmp") return segs.length >= 2;
+  if (top === "mnt") {
+    if (segs.length <= 2) return false;
+    if (/^[a-z]$/.test(segs[1]!)) {
+      const rest = segs.slice(2).join("/");
+      for (const re of DENY_WIN_TOP) if (re.test(rest)) return false;
+      if (/^users\/[^/]+\/?$/.test(rest)) return false;
+    }
+    return true;
+  }
+  if (top === "media") return segs.length >= 4;
+  return true;
+}
+
+/** Normalize a relative upload/mkdir path; returns null for traversal, absolute paths, .git, etc. */
+export function safeRelativePath(input: string): string | null {
+  if (!input) return null;
+  const s = toPosix(String(input)).trim();
+  if (!s || s.startsWith("/") || /^[a-zA-Z]:/.test(s)) return null;
+  const parts: string[] = [];
+  for (const seg of s.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === ".." || seg.includes("\0")) return null;
+    if (seg === ".git" || seg === ".opencode-pocket" || seg === ".playwright-mcp") return null;
+    if (process.platform === "win32" && /[<>:"|?*]/.test(seg)) return null;
+    if (process.platform === "win32" && /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(seg)) return null;
+    parts.push(seg);
+  }
+  return parts.length > 0 ? parts.join("/") : null;
+}
+
 /** Build the tap-to-open PWA link for a file. */
 export function fileDeepLink(pwaUrl: string | null, params: { directory: string; path: string; sessionID?: string }): string | null {
   if (!pwaUrl) return null;

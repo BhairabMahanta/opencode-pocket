@@ -11,16 +11,18 @@ import {
   fileDeepLink,
   fileId,
   humanList,
+  isSafeProjectDirectory,
   kindOf,
   normalizeOptions,
   normalizePreviewUrl,
   resolveInDirectory,
+  safeRelativePath,
   samePath,
   sessionDeepLink,
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +
@@ -147,6 +149,44 @@ export default Plugin.define({
       if (process.env.OPENCODE_POCKET_DEBUG === "1") console.error("[opencode-pocket]", ...args);
     };
     const previewTunnels = new PreviewTunnels({ enabled: options.tunnelPreview !== false, debug });
+
+    /** Validate a project folder for file uploads (same safe-roots policy as the app). */
+    async function safeDirectoryRoot(directory: string): Promise<{ root: string } | { error: string }> {
+      if (!isSafeProjectDirectory(directory)) return { error: "unsafe-directory" };
+      const root = path.resolve(directory.trim());
+      try {
+        const stat = await fs.stat(root);
+        if (!stat.isDirectory()) return { error: "not-a-directory" };
+      } catch {
+        return { error: "directory-not-found" };
+      }
+      return { root };
+    }
+
+    function insideRoot(realRoot: string, candidate: string): boolean {
+      const relReal = path.relative(realRoot, candidate);
+      return !!relReal && !relReal.startsWith("..") && !path.isAbsolute(relReal);
+    }
+
+    /** Refuse paths that would traverse a symlink/junction out of the project folder. */
+    async function parentStaysInside(root: string, relParent: string): Promise<boolean> {
+      const realRoot = await fs.realpath(root).catch(() => null);
+      if (!realRoot) return false;
+      let current = root;
+      for (const seg of relParent.split("/").filter(Boolean)) {
+        current = path.join(current, seg);
+        try {
+          const stat = await fs.lstat(current);
+          const real = await fs.realpath(current);
+          if (real !== realRoot && !insideRoot(realRoot, real)) return false;
+          if (!stat.isDirectory() && !stat.isSymbolicLink()) return false;
+        } catch (error: any) {
+          if (error?.code === "ENOENT") return true;
+          return false;
+        }
+      }
+      return true;
+    }
 
     if (options.webPush) {
       await mutateState((state) => {
@@ -330,6 +370,69 @@ export default Plugin.define({
           subscriptions: state.subscriptions.length,
           lanAddresses: lanAddresses(),
         } as any);
+      },
+      upload: async (input: unknown) => {
+        const data = (input ?? {}) as { directory?: string; path?: string; data?: string; overwrite?: boolean };
+        const rel = safeRelativePath(String(data.path ?? ""));
+        if (!rel) return { ok: false, error: "invalid-path" };
+        const dir = await safeDirectoryRoot(String(data.directory ?? ""));
+        if ("error" in dir) return { ok: false, error: dir.error };
+        const abs = path.resolve(dir.root, rel);
+        const inside = path.relative(dir.root, abs);
+        if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) return { ok: false, error: "invalid-path" };
+        const base64 = String(data.data ?? "");
+        if (!base64) return { ok: false, error: "empty-file" };
+        if (base64.length > 70 * 1024 * 1024) return { ok: false, error: "too-large" };
+        const buffer = Buffer.from(base64, "base64");
+        if (buffer.length === 0) return { ok: false, error: "empty-file" };
+        if (buffer.length > 50 * 1024 * 1024) return { ok: false, error: "too-large" };
+        const relParent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        if (!(await parentStaysInside(dir.root, relParent))) return { ok: false, error: "invalid-path" };
+        const existing = await fs.lstat(abs).catch(() => null);
+        if (existing) {
+          if (existing.isSymbolicLink() || existing.isDirectory()) return { ok: false, error: "invalid-path" };
+          if (data.overwrite === false) return { ok: false, error: "exists" };
+        }
+        try {
+          await fs.mkdir(path.dirname(abs), { recursive: true });
+          const realRoot = await fs.realpath(dir.root);
+          const realParent = await fs.realpath(path.dirname(abs));
+          if (realParent !== realRoot && !insideRoot(realRoot, realParent)) return { ok: false, error: "invalid-path" };
+          await fs.writeFile(abs, buffer);
+        } catch (error: any) {
+          const denied = error?.code === "EACCES" || error?.code === "EPERM";
+          return { ok: false, error: denied ? "permission-denied" : "write-failed" };
+        }
+        emitUpdated("upload");
+        return compact({ ok: true, path: rel, size: buffer.length } as any);
+      },
+      mkdir: async (input: unknown) => {
+        const data = (input ?? {}) as { directory?: string; path?: string };
+        const rel = safeRelativePath(String(data.path ?? ""));
+        if (!rel) return { ok: false, error: "invalid-path" };
+        const dir = await safeDirectoryRoot(String(data.directory ?? ""));
+        if ("error" in dir) return { ok: false, error: dir.error };
+        const abs = path.resolve(dir.root, rel);
+        const inside = path.relative(dir.root, abs);
+        if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) return { ok: false, error: "invalid-path" };
+        const relParent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        if (!(await parentStaysInside(dir.root, relParent))) return { ok: false, error: "invalid-path" };
+        try {
+          const existing = await fs.lstat(abs).catch(() => null);
+          if (existing) {
+            if (existing.isSymbolicLink()) {
+              const target = await fs.stat(abs).catch(() => null);
+              return { ok: false, error: target?.isDirectory() ? "exists" : "file-exists" };
+            }
+            return { ok: false, error: existing.isDirectory() ? "exists" : "file-exists" };
+          }
+          await fs.mkdir(abs, { recursive: true });
+        } catch (error: any) {
+          const denied = error?.code === "EACCES" || error?.code === "EPERM";
+          return { ok: false, error: denied ? "permission-denied" : "write-failed" };
+        }
+        emitUpdated("upload");
+        return compact({ ok: true, path: rel } as any);
       },
       preview: async (input: unknown) => {
         const { sessionID } = (input ?? {}) as { sessionID?: string };

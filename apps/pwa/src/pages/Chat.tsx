@@ -15,7 +15,7 @@ import { Shell } from "../components/Shell";
 import { EmptyState } from "../components/FileCard";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
-import { baseName, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
+import { baseName, formatBytes, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
 import {
   canEmbedPreview,
   extractPreviewCandidates,
@@ -26,7 +26,7 @@ import {
 import { goBack, navigate } from "../lib/router";
 import { isSafeRoot, safeProjectDirs } from "../lib/safety";
 import { copyText } from "../lib/share";
-import { MAX_PROMPT_IMAGES, preparePromptImage, type ComposerAttachment } from "../lib/images";
+import { MAX_PROMPT_FILES, preparePromptAttachment, type ComposerAttachment } from "../lib/images";
 import type {
   AgentInfo,
   ChatAttachment,
@@ -955,30 +955,23 @@ export function ChatSessionPage({ id }: { id: string }) {
   );
 
   async function addFiles(files: File[]) {
-    if (offline) return;
-    const images = files.filter(
-      (file) => (file.type || "").startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)$/i.test(file.name || ""),
-    );
-    if (images.length === 0) {
-      if (files.length > 0) toast("Only photos and images can be attached.");
-      return;
-    }
-    const room = MAX_PROMPT_IMAGES - attachments.length;
+    if (offline || files.length === 0) return;
+    const room = MAX_PROMPT_FILES - attachments.length;
     if (room <= 0) {
-      toast(`You can attach up to ${MAX_PROMPT_IMAGES} photos per message.`);
+      toast(`You can attach up to ${MAX_PROMPT_FILES} files per message.`);
       return;
     }
-    const batch = images.slice(0, room);
-    if (images.length > room) toast(`Up to ${MAX_PROMPT_IMAGES} photos per message — extra ones were skipped.`);
+    const batch = files.slice(0, room);
+    if (files.length > room) toast(`Up to ${MAX_PROMPT_FILES} files per message — extra ones were skipped.`);
     setAttaching(true);
     try {
       for (const file of batch) {
         try {
-          const item = await preparePromptImage(file);
+          const item = await preparePromptAttachment(file);
           if (!mountedRef.current) return;
-          setAttachments((prev) => (prev.length >= MAX_PROMPT_IMAGES ? prev : [...prev, item]));
+          setAttachments((prev) => (prev.length >= MAX_PROMPT_FILES ? prev : [...prev, item]));
         } catch (err: any) {
-          toast(err?.message ?? `Couldn't add ${file.name || "that photo"}`);
+          toast(err?.message ?? `Couldn't add ${file.name || "that file"}`);
         }
       }
     } finally {
@@ -987,7 +980,7 @@ export function ChatSessionPage({ id }: { id: string }) {
   }
 
   function onComposerPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = Array.from(event.clipboardData?.files ?? []).filter((file) => (file.type || "").startsWith("image/"));
+    const files = Array.from(event.clipboardData?.files ?? []);
     if (files.length > 0) {
       event.preventDefault();
       void addFiles(files);
@@ -1556,10 +1549,17 @@ export function ChatSessionPage({ id }: { id: string }) {
                 </div>
               )}
               {attachments.length > 0 && (
-                <div className="composer-attachments" aria-label="Attached photos">
+                <div className="composer-attachments" aria-label="Attached files">
                   {attachments.map((item) => (
-                    <div className="composer-attachment" key={item.id}>
-                      <img src={item.dataUrl} alt={item.name} />
+                    <div className="composer-attachment" key={item.id} title={`${item.name} · ${formatBytes(item.size)}`}>
+                      {item.kind === "image" ? (
+                        <img src={item.dataUrl} alt={item.name} />
+                      ) : (
+                        <div className="composer-attachment-file">
+                          <Icon name="inbox" size={18} />
+                          <span>{item.name}</span>
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="composer-attachment-remove"
@@ -1577,10 +1577,9 @@ export function ChatSessionPage({ id }: { id: string }) {
                   ref={fileInputRef}
                   className="composer-file"
                   type="file"
-                  accept="image/*"
                   multiple
                   tabIndex={-1}
-                  aria-label="Attach photos"
+                  aria-label="Attach files"
                   onChange={(event) => {
                     const files = Array.from(event.target.files ?? []);
                     event.target.value = "";
@@ -1600,11 +1599,11 @@ export function ChatSessionPage({ id }: { id: string }) {
                   type="button"
                   className="composer-slash composer-attach"
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach photos"
-                  title="Attach photos"
+                  aria-label="Attach files"
+                  title="Attach photos or files"
                   disabled={attaching || offline}
                 >
-                  {attaching ? <span className="spinner" /> : <Icon name="image" size={19} />}
+                  {attaching ? <span className="spinner" /> : <Icon name="paperclip" size={18} />}
                 </button>
                 <textarea
                   ref={composerRef}
@@ -1617,7 +1616,7 @@ export function ChatSessionPage({ id }: { id: string }) {
                   onKeyDown={onComposerKeyDown}
                   onPaste={onComposerPaste}
                   aria-label="Message"
-                  title="Enter adds a new line · Ctrl/Cmd+Enter sends · paste photos to attach"
+                  title="Enter adds a new line · Ctrl/Cmd+Enter sends · paste images or files to attach"
                 />
                 {busy && (
                   <button type="button" className="btn btn-secondary btn-icon composer-btn" onClick={() => void stopTurn()} disabled={stopping} aria-label="Stop">
@@ -2100,12 +2099,15 @@ function ToolCard({ part }: { part: ChatPart }) {
   );
 }
 
-function attachmentImageSrc(file: ChatAttachment | undefined): string | null {
+function attachmentDataUrl(file: ChatAttachment | undefined): string | null {
   if (!file || !file.data || !file.mime) return null;
-  const mime = String(file.mime);
-  if (!mime.startsWith("image/")) return null;
   const data = String(file.data);
-  return data.startsWith("data:") ? data : `data:${mime};base64,${data}`;
+  return data.startsWith("data:") ? data : `data:${String(file.mime)};base64,${data}`;
+}
+
+function attachmentImageSrc(file: ChatAttachment | undefined): string | null {
+  if (!file || typeof file.mime !== "string" || !file.mime.startsWith("image/")) return null;
+  return attachmentDataUrl(file);
 }
 
 function renderTimelineMessage(message: ChatMessage, onOpenImage?: (src: string) => void) {
@@ -2130,6 +2132,23 @@ function renderTimelineMessage(message: ChatMessage, onOpenImage?: (src: string)
                     >
                       <img src={src} alt={file.name || "Attached photo"} loading="lazy" />
                     </button>
+                  );
+                }
+                const fileHref = attachmentDataUrl(file);
+                if (fileHref) {
+                  return (
+                    <a
+                      className="chat-user-file"
+                      key={index}
+                      href={fileHref}
+                      download={file.name || "attachment"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Download attachment"
+                    >
+                      <Icon name="inbox" size={13} />
+                      {file.name || file.mime || "file"}
+                    </a>
                   );
                 }
                 return (

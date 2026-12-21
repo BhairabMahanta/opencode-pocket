@@ -1,4 +1,4 @@
-// opencode-pocket v0.4.0
+// opencode-pocket v0.5.0
 
 // src/rpc.ts
 import { Rpc } from "@opencode/plugin/rpc";
@@ -64,6 +64,51 @@ var PocketRpc = Rpc.define({
           lanAddresses: { type: "array", items: { type: "string" } }
         },
         required: ["version", "webPush", "nativePush", "subscriptions"],
+        additionalProperties: false
+      }
+    },
+    upload: {
+      input: {
+        type: "object",
+        properties: {
+          directory: { type: "string" },
+          path: { type: "string" },
+          data: { type: "string" },
+          overwrite: { type: "boolean" }
+        },
+        required: ["directory", "path", "data"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          path: { type: "string" },
+          size: { type: "number" },
+          error: { type: "string" }
+        },
+        required: ["ok"],
+        additionalProperties: false
+      }
+    },
+    mkdir: {
+      input: {
+        type: "object",
+        properties: {
+          directory: { type: "string" },
+          path: { type: "string" }
+        },
+        required: ["directory", "path"],
+        additionalProperties: false
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          path: { type: "string" },
+          error: { type: "string" }
+        },
+        required: ["ok"],
         additionalProperties: false
       }
     },
