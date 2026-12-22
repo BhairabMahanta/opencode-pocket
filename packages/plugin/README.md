@@ -25,7 +25,7 @@ opencode service restart
 
 The plugin defaults `pwaUrl` to the hosted Pocket app (`https://bhairabmahanta.github.io/opencode-pocket/`), so tap-to-open links work out of the box — no repo clone, no self-hosting. The `cors` line lets that hosted PWA talk to your OpenCode server (it's an origin allow-list, not auth — your server password still protects everything).
 
-Then pair your phone: run `npx opencode-pocket pair` on your computer and scan the QR code with your phone camera. It reads the server URL and password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json` (or `%APPDATA%\opencode\service.json`) — and opens the hosted Pocket app with the connection form pre-filled. Point `--pwa` at your own deployment or pass `--server` to override the URL. The same commands work in PowerShell, cmd and Linux shells.
+Then pair your phone: run `npx opencode-pocket pair --remote` on your computer and scan the QR code with your phone camera. `--remote` uses the public HTTPS OpenTunnel URL (`https://….opentunnel.xyz`) and enables remote access if it isn't already on — a phone cannot reach `127.0.0.1`/`localhost` (that is the phone itself), and the hosted HTTPS app blocks plain `http://` LAN URLs as mixed content. It reads the server URL and password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json` (or `%APPDATA%\opencode\service.json`) — and opens the hosted Pocket app with the connection form pre-filled. Point `--pwa` at your own deployment or pass `--server` to override the URL. The same commands work in PowerShell, cmd and Linux shells.
 
 **Platforms:** Windows and Linux computers running OpenCode 2.x. Phone: Android (Chrome) is the primary, well-tested target; iPhone/iOS Safari works as a best-effort PWA — iOS-specific bugs aren't actively worked on, but issues and PRs are welcome.
 
@@ -102,10 +102,10 @@ The plugin also emits `rpc.pocket.updated` events on `/api/event` so the PWA ref
 ## Pair your phone (QR)
 
 ```sh
-npx opencode-pocket pair
+npx opencode-pocket pair --remote
 ```
 
-Prints a QR code (and link) that opens the Pocket app with your server URL and password pre-filled. Uses the public URL reported by `/api/info`, falling back to `http://127.0.0.1:28894`; reads the password from `~/.config/opencode/service.json` (Linux, plus `$XDG_CONFIG_HOME`) or `%USERPROFILE%\.config\opencode\service.json` / `%APPDATA%\opencode\service.json` (Windows). Options: `--pwa <url>`, `--server <url>`, `--remote`, `--local <url>`, `--password <pw>`, `--help`.
+Prints a QR code (and link) that opens the Pocket app with your server URL and password pre-filled. Uses the public HTTPS URL reported by `/api/info`; with `--remote` it runs `opencode pair --remote --yes` when no tunnel is active and waits for the OpenTunnel URL to appear. If only a loopback URL (`127.0.0.1`/`localhost`) is available it exits with instructions instead of printing a QR that a phone can't reach. Reads the password from `~/.config/opencode/service.json` (Linux, plus `$XDG_CONFIG_HOME`) or `%USERPROFILE%\.config\opencode\service.json` / `%APPDATA%\opencode\service.json` (Windows). Options: `--pwa <url>`, `--server <url>`, `--remote`, `--local <url>`, `--password <pw>`, `--help`.
 
 ## Development
 

@@ -32,16 +32,18 @@ opencode service restart
 Then pair your phone — this prints a QR code:
 
 ```sh
-npx opencode-pocket pair
+npx opencode-pocket pair --remote
 ```
 
 Scan it with your phone camera (or open the printed link). Pocket opens in your browser with your server URL and password already filled in — tap **Connect**.
 
+> **Use the HTTPS tunnel URL, not `127.0.0.1`.** `--remote` uses OpenCode's secure OpenTunnel address (`https://….opentunnel.xyz`) and turns remote access on if it isn't already — that's the address your phone can reach from any network. Without a tunnel the only URL is `http://127.0.0.1:28894`, which on your phone means the phone itself, so pairing refuses it (run `opencode pair --remote --yes` once, then `npx opencode-pocket pair --remote`). If remote access is already on, plain `npx opencode-pocket pair` also picks the tunnel URL.
+
 **Works on:** Windows and Linux computers running OpenCode 2.x, with an **Android** phone (Chrome — the primary, well-tested target). iPhone/iOS Safari also works as an installable PWA on a **best-effort** basis: iOS-specific bugs aren't actively worked on — if something breaks on iPhone, you're welcome to open an issue or send a PR. The commands are identical in PowerShell, cmd and a Linux shell.
 
 - **Make it an app:** Chrome menu **⋮ → Add to Home screen**.
-- **Prefer typing it in?** Open <https://bhairabmahanta.github.io/opencode-pocket/>, enter your server URL (the same one the OpenCode mobile app uses, or `http://<computer-ip>:<port>` on the same Wi-Fi) and the password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json`.
-- **Pair options:** `npx opencode-pocket pair --server <url>`, `--pwa <url>`, `--remote`, `--password <pw>`, `--help`. From a clone of this repo, `npm run pair` does the same. On Linux the command also reads `$XDG_CONFIG_HOME/opencode/service.json`; on Windows it also checks `%APPDATA%\opencode\service.json`.
+- **Prefer typing it in?** Open <https://bhairabmahanta.github.io/opencode-pocket/>, enter the HTTPS tunnel URL from your OpenCode app (`opencode pair --remote` shows it) and the password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json`. (The hosted app is HTTPS, so browsers block plain `http://` LAN URLs as mixed content; use the tunnel, or self-host Pocket over HTTP for LAN-only use.)
+- **Pair options:** `npx opencode-pocket pair --remote`, `--server <url>`, `--pwa <url>`, `--password <pw>`, `--help`. From a clone of this repo, `npm run pair` does the same. On Linux the command also reads `$XDG_CONFIG_HOME/opencode/service.json`; on Windows it also checks `%APPDATA%\opencode\service.json`.
 - **Notifications:** Pocket → **Settings → Notifications → Enable notifications** → **Send test**.
 
 That's it. Ask your agent for something ("Make me an attendance sheet as a PDF") — when the turn finishes the file appears under **Files**, and a tap-to-open link lands in the chat if the agent called `pocket_share`.

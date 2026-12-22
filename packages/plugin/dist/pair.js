@@ -1098,6 +1098,7 @@ var require_main = __commonJS({
 
 // ../../scripts/pair-qr.mjs
 var import_qrcode_terminal = __toESM(require_main(), 1);
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1110,11 +1111,15 @@ if (process.argv.includes("--help") || process.argv.includes("-h")) {
 
   Options:
     --pwa <url>       Public URL of the Pocket PWA (default: hosted app)
-    --server <url>    Server URL to put in the QR (default: public URL from /api/info, else local)
-    --remote          Prefer the public tunnel URL (same as "opencode pair --remote")
+    --server <url>    Server URL to put in the QR (default: public URL from /api/info)
+    --remote          Prefer the public tunnel URL, enabling remote access if needed
+                      (runs "opencode pair --remote --yes" when no tunnel is active)
     --local <url>     Local OpenCode service URL (default: http://127.0.0.1:28894)
     --password <pw>   Overrides the password read from ~/.config/opencode/service.json
     -h, --help        Show this help
+
+  Your phone must use an HTTPS tunnel URL (https://<route>.<tunnel>.opentunnel.xyz).
+  Loopback (127.0.0.1/localhost) points at the phone itself and will not connect.
 `);
   process.exit(0);
 }
@@ -1131,7 +1136,43 @@ var pwaUrl = pwaRaw.endsWith("/") ? pwaRaw : `${pwaRaw}/`;
 var local = arg("local", process.env.POCKET_LOCAL_URL || "http://127.0.0.1:28894");
 var preferRemote = process.argv.includes("--remote");
 var serverUrl = arg("server", process.env.POCKET_SERVER_URL || "");
+var explicitServer = !!serverUrl;
 var password = arg("password", process.env.POCKET_PASSWORD || "");
+function isLoopback(value) {
+  try {
+    const host = new URL(value).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    return host === "localhost" || host === "::1" || host === "0.0.0.0" || host.startsWith("127.");
+  } catch {
+    return false;
+  }
+}
+function isPublicHttps(value) {
+  return /^https:\/\//i.test(value) && !isLoopback(value);
+}
+function pickServerUrl(info, preferRemoteUrl) {
+  const urls = Array.isArray(info?.urls) ? info.urls : [];
+  const publicUrl = urls.find((url) => isPublicHttps(url));
+  if (preferRemoteUrl) {
+    const lanUrl = urls.find((url) => /^http:\/\//i.test(url) && !isLoopback(url));
+    return publicUrl || lanUrl || urls[0] || "";
+  }
+  return publicUrl || urls[0] || "";
+}
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function enableRemote() {
+  try {
+    const result = spawnSync("opencode", ["pair", "--remote", "--yes"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+      timeout: 6e4
+    });
+    return result.status === 0;
+  } catch {
+    return false;
+  }
+}
 if (!password) {
   const candidates = [
     process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode", "service.json") : "",
@@ -1156,25 +1197,55 @@ if (!password) {
   console.error("Tip: run this on the computer where OpenCode is installed \u2014 `npx opencode-pocket pair`.");
   process.exit(1);
 }
+var auth = "Basic " + Buffer.from(`opencode:${password}`).toString("base64");
+async function fetchInfo() {
+  const response = await fetch(`${local}/api/info`, { headers: { Authorization: auth } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}${response.status === 401 ? " (password rejected)" : ""}`);
+  return await response.json();
+}
 if (!serverUrl) {
+  let infoError = "";
   try {
-    const auth = "Basic " + Buffer.from(`opencode:${password}`).toString("base64");
-    const response = await fetch(`${local}/api/info`, { headers: { Authorization: auth } });
-    if (response.ok) {
-      const info = await response.json();
-      const urls = Array.isArray(info.urls) ? info.urls : [];
-      const publicUrl = urls.find((url) => /^https:\/\//i.test(url) && !/localhost|127\.0\.0\.1/i.test(url));
-      if (preferRemote) {
-        const lanUrl = urls.find((url) => /^http:\/\/(?!127\.0\.0\.1|localhost)/i.test(url));
-        serverUrl = publicUrl || lanUrl || urls[0] || "";
-      } else {
-        serverUrl = publicUrl || urls[0] || "";
+    serverUrl = pickServerUrl(await fetchInfo(), preferRemote);
+  } catch (error) {
+    infoError = error?.message || String(error);
+  }
+  if (preferRemote && !infoError && !isPublicHttps(serverUrl)) {
+    if (enableRemote()) {
+      for (let attempt = 0; attempt < 12 && !isPublicHttps(serverUrl); attempt++) {
+        await sleep(1e3);
+        try {
+          serverUrl = pickServerUrl(await fetchInfo(), true);
+        } catch {
+        }
       }
     }
-  } catch {
   }
+  if (!serverUrl && infoError) {
+    console.error(`Could not reach the OpenCode service at ${local}: ${infoError}`);
+    console.error("Make sure OpenCode is running on this computer (`opencode service status`), then try again.");
+    process.exit(1);
+  }
+  if (!serverUrl) serverUrl = local;
 }
-if (!serverUrl) serverUrl = local;
+if (!explicitServer && isLoopback(serverUrl)) {
+  console.error("");
+  console.error(`  Only a local server URL is available: ${serverUrl}`);
+  console.error("  A phone cannot reach 127.0.0.1/localhost \u2014 on the phone that is the phone itself.");
+  console.error("  Enable OpenCode remote access (secure OpenTunnel HTTPS URL) and pair again:");
+  console.error("");
+  console.error("    npx opencode-pocket pair --remote");
+  console.error("");
+  console.error("  (or run `opencode pair --remote --yes` first, then `npx opencode-pocket pair`).");
+  console.error("");
+  process.exit(1);
+}
+if (!explicitServer && !/^http:\/\//i.test(pwaUrl) && /^http:\/\//i.test(serverUrl) && !isLoopback(serverUrl)) {
+  console.warn("");
+  console.warn("  Warning: the server URL is plain http:// while the Pocket app is served over HTTPS.");
+  console.warn("  Mobile browsers block that as mixed content. Use `npx opencode-pocket pair --remote` for an HTTPS tunnel URL.");
+  console.warn("");
+}
 var pairUrl = `${pwaUrl}#/connect?url=${encodeURIComponent(serverUrl)}&password=${encodeURIComponent(password)}`;
 console.log("");
 console.log("  OpenCode Pocket \u2014 pair your phone");
