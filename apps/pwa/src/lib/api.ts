@@ -210,6 +210,17 @@ export class Api {
     return (data as any)?.data ?? (data as SessionInfo);
   }
 
+  /** Move a session to another safe project folder on the computer. */
+  async moveSession(sessionID: string, directory: string): Promise<void> {
+    if (!isSafeRoot(directory)) {
+      throw new ApiError(403, "Pocket can only move chats into a normal project folder.");
+    }
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/move`, {
+      method: "POST",
+      body: { directory },
+    });
+  }
+
   async prompt(
     sessionID: string,
     text: string,

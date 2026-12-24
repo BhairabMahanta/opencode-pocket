@@ -990,8 +990,160 @@ function NewChatSheet({
 /* Chat session                                                               */
 /* -------------------------------------------------------------------------- */
 
+function ForkChatSheet({
+  open,
+  mode,
+  sourceDirectory,
+  directories,
+  busy,
+  error,
+  onClose,
+  onFork,
+}: {
+  open: boolean;
+  mode: "compaction" | "full";
+  sourceDirectory: string;
+  directories: string[];
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onFork: (directory: string) => void;
+}) {
+  const [directory, setDirectory] = useState(sourceDirectory || directories[0] || "");
+  const [browsing, setBrowsing] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setBrowsing(false);
+    setDirectory(sourceDirectory || directories[0] || "");
+    // Reset each time the fork sheet opens (or its mode/source changes).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mode, sourceDirectory]);
+
+  const roots = useMemo(
+    () => browseRootsFrom([sourceDirectory, directory, ...directories]),
+    [directories, directory, sourceDirectory],
+  );
+
+  const options = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const dir of [sourceDirectory, directory, ...directories]) {
+      if (!dir || !isSafeRoot(dir)) continue;
+      const key = dirKey(dir);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(dir);
+    }
+    return list;
+  }, [directories, directory, sourceDirectory]);
+
+  const moving = !!directory && (!sourceDirectory || dirKey(directory) !== dirKey(sourceDirectory));
+  const knownKeys = useMemo(() => new Set(directories.map((dir) => dirKey(dir))), [directories]);
+
+  function submit(event?: FormEvent) {
+    event?.preventDefault();
+    if (busy || browsing) return;
+    if (!directory || !isSafeRoot(directory)) return;
+    onFork(directory);
+  }
+
+  const title = browsing
+    ? "Choose a folder"
+    : mode === "compaction"
+      ? "Fork from latest compaction"
+      : "Fork entire chat";
+
+  return (
+    <Sheet open={open} title={title} onClose={onClose}>
+      <form className="sheet-form" onSubmit={submit}>
+        {browsing ? (
+          <FolderBrowser
+            roots={roots}
+            startPath={directory || sourceDirectory}
+            onPick={(dir) => {
+              setDirectory(dir);
+              setBrowsing(false);
+            }}
+            onCancel={() => setBrowsing(false)}
+            pickLabel="Use this folder"
+            pickHint="The forked chat will run in this folder on your computer."
+            busy={busy}
+          />
+        ) : (
+          <>
+            <p className="sheet-hint fork-sheet-hint">
+              {mode === "compaction"
+                ? "New chat starts with the latest compaction summary + messages after it; older history stays hidden."
+                : "Copies this chat's full history into a new chat."}
+            </p>
+            <div className="field">
+              <span className="field-label">Project folder for the forked chat</span>
+              {options.length === 0 ? (
+                <div className="field-input static muted">
+                  No known projects yet — browse folders on your computer to pick one.
+                </div>
+              ) : (
+                <div className="project-options" role="listbox" aria-label="Choose folder for forked chat">
+                  {options.map((dir) => {
+                    const selected = dirKey(dir) === dirKey(directory);
+                    const isCurrent = !!sourceDirectory && dirKey(dir) === dirKey(sourceDirectory);
+                    const isCustom = !knownKeys.has(dirKey(dir));
+                    return (
+                      <button
+                        type="button"
+                        key={dir}
+                        role="option"
+                        aria-selected={selected}
+                        className={`project-option${selected ? " active" : ""}`}
+                        onClick={() => setDirectory(dir)}
+                      >
+                        <span className="project-option-name">
+                          {projectLabel(dir) || dir}
+                          {isCurrent && <span className="project-option-custom">current</span>}
+                          {isCustom && !isCurrent && <span className="project-option-custom">just picked</span>}
+                        </span>
+                        <span className="project-option-path">{dir}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <button type="button" className="browse-folders-btn" onClick={() => setBrowsing(true)}>
+                <span className="browse-folders-icon">
+                  <Icon name="folder" size={18} />
+                </span>
+                <span className="browse-folders-text">
+                  <span className="browse-folders-title">Browse folders on this computer</span>
+                  <span className="browse-folders-sub">Pick any folder on a drive for the forked chat</span>
+                </span>
+                <Icon name="chevronRight" size={16} className="row-chevron" />
+              </button>
+            </div>
+            {error && (
+              <div className="alert alert-error">
+                <Icon name="info" size={18} />
+                <span>{error}</span>
+              </div>
+            )}
+            <button type="submit" className="btn btn-primary btn-block" disabled={busy || !directory || !isSafeRoot(directory)}>
+              {busy ? <span className="spinner spinner-light" /> : <Icon name="fork" size={18} />}
+              {busy ? "Forking…" : moving ? "Fork to this folder" : "Fork here"}
+            </button>
+            {moving && !busy && (
+              <p className="sheet-hint">
+                The forked chat will be moved to this folder. Files on disk are not copied or changed.
+              </p>
+            )}
+          </>
+        )}
+      </form>
+    </Sheet>
+  );
+}
+
 export function ChatSessionPage({ id }: { id: string }) {
-  const { api, offline, toast, refresh, pocket, serverInfo } = useApp();
+  const { api, offline, toast, refresh, pocket, serverInfo, projects, deliverables } = useApp();
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1033,6 +1185,8 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [forkMode, setForkMode] = useState<"compaction" | "full" | null>(null);
+  const [forkError, setForkError] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
   const [deletingChat, setDeletingChat] = useState(false);
 
@@ -1088,6 +1242,8 @@ export function ChatSessionPage({ id }: { id: string }) {
     setModels([]);
     setModelOpen(false);
     setChatMenuOpen(false);
+    setForkMode(null);
+    setForkError(null);
     setForking(false);
     setDeletingChat(false);
   }, [id]);
@@ -1220,29 +1376,65 @@ export function ChatSessionPage({ id }: { id: string }) {
   }, []);
 
   const forkChat = useCallback(
-    async (revealAllHistory: boolean) => {
+    async (revealAllHistory: boolean, destinationDirectory: string) => {
       if (offline || forking || deletingChat) return;
+      const destination = destinationDirectory.trim();
+      if (!destination || !isSafeRoot(destination)) {
+        const message = "Choose a normal project folder for the forked chat.";
+        setForkError(message);
+        toast(message);
+        return;
+      }
+      const currentDirectory = session?.location?.directory ?? "";
+      const moving = !currentDirectory || dirKey(currentDirectory) !== dirKey(destination);
       setForking(true);
+      setForkError(null);
+      let createdID = "";
       try {
         const created = await api.forkSession(id);
-        if (!created?.id) throw new Error("Fork did not return a new chat.");
+        createdID = created?.id ?? "";
+        if (!createdID) throw new Error("Fork did not return a new chat.");
+        if (moving) {
+          try {
+            await api.moveSession(createdID, destination);
+          } catch (moveError: any) {
+            // Don't leave an orphaned fork in the original folder if the move fails.
+            try {
+              await api.deleteSession(createdID);
+            } catch {
+              // best effort cleanup
+            }
+            throw moveError;
+          }
+        }
         if (revealAllHistory) {
           try {
-            sessionStorage.setItem(`${SHOW_ALL_HISTORY_PREFIX}${created.id}`, "1");
+            sessionStorage.setItem(`${SHOW_ALL_HISTORY_PREFIX}${createdID}`, "1");
           } catch {
             // ignore storage limits
           }
         }
         setChatMenuOpen(false);
-        toast(revealAllHistory ? "Chat forked" : "Forked from latest compaction");
-        navigate({ name: "chatSession", id: created.id });
+        setForkMode(null);
+        setForkError(null);
+        const destinationName = projectLabel(destination) || destination;
+        toast(
+          moving
+            ? `Chat forked to ${destinationName}`
+            : revealAllHistory
+              ? "Chat forked"
+              : "Forked from latest compaction",
+        );
+        navigate({ name: "chatSession", id: createdID });
       } catch (err: any) {
-        toast(err?.message ?? "Could not fork this chat");
+        const message = err?.message ?? "Could not fork this chat";
+        setForkError(message);
+        toast(message);
       } finally {
         if (mountedRef.current) setForking(false);
       }
     },
-    [api, deletingChat, forking, id, offline, toast],
+    [api, deletingChat, forking, id, offline, session?.location?.directory, toast],
   );
 
   const deleteChat = useCallback(async () => {
@@ -2043,6 +2235,15 @@ export function ChatSessionPage({ id }: { id: string }) {
   }, [knownCompactions, usage]);
   const hasOlder = !!olderCursor;
   const canShowEarlierHistory = !!compactionBoundary && (hasOlder || hiddenBeforeBoundary);
+  const forkDirectories = useMemo(
+    () =>
+      safeProjectDirs([
+        sessionDir,
+        ...projects.map((project) => project.canonical),
+        ...deliverables.map((item) => item.directory),
+      ]),
+    [deliverables, projects, sessionDir],
+  );
 
   // ---- Live preview: plugin-registered URL > manual override > auto-detected from the conversation.
   const detectedPreview = useMemo(() => {
@@ -2648,15 +2849,23 @@ export function ChatSessionPage({ id }: { id: string }) {
           <SheetAction
             icon="fork"
             label="Fork from latest compaction"
-            hint="New chat with the latest summary + messages after it; older history hidden"
-            onClick={() => void forkChat(false)}
+            hint="Latest summary + messages after it; pick the chat's folder"
+            onClick={() => {
+              setChatMenuOpen(false);
+              setForkError(null);
+              setForkMode("compaction");
+            }}
           />
         )}
         <SheetAction
           icon="fork"
           label={compactionBoundary ? "Fork entire chat" : "Fork chat"}
-          hint="Copy this chat to a new session"
-          onClick={() => void forkChat(true)}
+          hint="Copy history to a new chat; pick the chat's folder"
+          onClick={() => {
+            setChatMenuOpen(false);
+            setForkError(null);
+            setForkMode("full");
+          }}
         />
         <SheetAction
           icon="trash"
@@ -2666,10 +2875,25 @@ export function ChatSessionPage({ id }: { id: string }) {
           onClick={() => void deleteChat()}
         />
         <p className="sheet-hint">
-          Forked chats are child sessions on your computer — deleting a chat also deletes its forked chats. Deleting never
-          removes files from disk.
+          You can fork into the same project folder or pick a different folder on your computer. Forked chats are child
+          sessions — deleting a chat also deletes its forked chats. Deleting never removes files from disk.
         </p>
       </Sheet>
+
+      <ForkChatSheet
+        open={!!forkMode}
+        mode={forkMode ?? "full"}
+        sourceDirectory={sessionDir}
+        directories={forkDirectories}
+        busy={forking}
+        error={forkError}
+        onClose={() => {
+          if (forking) return;
+          setForkMode(null);
+          setForkError(null);
+        }}
+        onFork={(directory) => void forkChat(forkMode === "full", directory)}
+      />
 
       {lightbox && (
         <div

@@ -4510,3 +4510,8 @@ button.chat-folder-head:hover {
   line-height: 1.45;
   color: var(--muted);
 }
+.fork-sheet-hint {
+  margin: 0 2px 2px;
+  padding: 0 4px;
+  border-top: none;
+}
