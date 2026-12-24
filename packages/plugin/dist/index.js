@@ -1,4 +1,4 @@
-// opencode-pocket v0.5.0
+// opencode-pocket v0.5.1
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -10406,13 +10406,17 @@ function fileDeepLink(pwaUrl, params) {
   if (params.sessionID) q.set("session", params.sessionID);
   return `${pwaUrl}#/file?${q.toString()}`;
 }
-function sessionDeepLink(pwaUrl, sessionID) {
+function chatDeepLink(pwaUrl, sessionID) {
   if (!pwaUrl) return null;
-  return `${pwaUrl}#/session/${encodeURIComponent(sessionID)}`;
+  return `${pwaUrl}#/chat/${encodeURIComponent(sessionID)}`;
+}
+function chatListDeepLink(pwaUrl) {
+  if (!pwaUrl) return null;
+  return `${pwaUrl}#/chat`;
 }
 
 // src/index.ts
-var VERSION2 = "0.5.0";
+var VERSION2 = "0.5.1";
 var POCKET_INSTRUCTIONS = "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone (PDF, Word, Excel, PowerPoint, image, archive, report, data export, or any generated document), call the pocket_share tool with the workspace-relative file paths before you finish, and include the returned links in your reply so they are tappable on the phone. Do not call pocket_share for ordinary source-code edits. When you build or work on a website or web app and a dev server is running (or you open a page for the user to see), call the pocket.preview tool with its URL (for example http://localhost:5173) so the user gets a Live button in Pocket. Prefer binding dev servers to 0.0.0.0 (for example add --host) so the user's phone can reach the preview on the local network.";
 function lanAddresses() {
   const out = [];
@@ -10652,7 +10656,7 @@ var index_default = Plugin.define({
       if (files.length === 0 && plainDone) return;
       const sessionTitle = await getSessionTitle(sessionID) ?? "OpenCode Pocket";
       const body = files.length > 0 ? `${files.length} file${files.length === 1 ? "" : "s"} changed: ${humanList(files.map((f) => f.name), 3)}` : outcome === "failed" ? "Prompt failed" : outcome === "interrupted" ? "Prompt stopped" : "Prompt finished";
-      const url = sessionDeepLink(options.pwaUrl, sessionID) ?? options.pwaUrl ?? void 0;
+      const url = chatDeepLink(options.pwaUrl, sessionID) ?? options.pwaUrl ?? void 0;
       const title = sessionTitle.length > 80 ? `${sessionTitle.slice(0, 77)}\u2026` : sessionTitle;
       if (options.webPush) {
         const payload = { title, body, url, tag: `pocket:${sessionID}` };
@@ -10877,11 +10881,12 @@ var index_default = Plugin.define({
         const data = input ?? {};
         const title = data.title?.trim() || "OpenCode Pocket";
         const body = data.body?.trim() || "Notifications are working. You will hear from Pocket when files are ready.";
+        const testUrl = chatListDeepLink(options.pwaUrl) ?? options.pwaUrl ?? void 0;
         const result = await mutateState(async (state) => {
           const sent = await sendWebPush(state, {
             title,
             body,
-            url: options.pwaUrl ?? void 0,
+            url: testUrl,
             tag: "pocket:test"
           });
           if (sent.gone.length > 0) {

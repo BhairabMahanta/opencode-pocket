@@ -2,6 +2,7 @@ import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
 
 declare const self: {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
+  location: { href: string; origin: string };
   addEventListener(type: string, listener: (event: any) => void): void;
   skipWaiting(): Promise<void>;
   registration: { showNotification(title: string, options?: any): Promise<void> };
@@ -40,14 +41,33 @@ self.addEventListener("push", (event: any) => {
     icon: "./icons/icon-192.png",
     badge: "./icons/badge-96.png",
     tag: payload.tag || undefined,
-    data: { url: payload.url || "./" },
+    data: { url: payload.url || "./#/chat" },
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+/**
+ * Notification taps should always land in Chat, not the Files page.
+ * New plugin payloads already use #/chat/<id>; this also rewrites older payloads
+ * (#/session/<id> → #/chat/<id>, bare app URL → #/chat) from the service worker.
+ */
+function notificationUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl || "./", self.location.href);
+    if (!parsed.hash || parsed.hash === "#" || parsed.hash === "#/") {
+      parsed.hash = "#/chat";
+    } else if (parsed.hash.startsWith("#/session/")) {
+      parsed.hash = parsed.hash.replace(/^#\/session\//, "#/chat/");
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl || "./#/chat";
+  }
+}
+
 self.addEventListener("notificationclick", (event: any) => {
   event.notification.close();
-  const url: string = event.notification.data?.url || "./";
+  const url: string = notificationUrl(event.notification.data?.url || "./");
   event.waitUntil(
     (async () => {
       const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

@@ -7,6 +7,8 @@ import { mutateState, readState, trimState } from "./store.js";
 import { generateVapid, sendWebPush, type PushPayload } from "./push.js";
 import { PreviewTunnels } from "./preview.js";
 import {
+  chatDeepLink,
+  chatListDeepLink,
   dirKey,
   fileDeepLink,
   fileId,
@@ -18,11 +20,10 @@ import {
   resolveInDirectory,
   safeRelativePath,
   samePath,
-  sessionDeepLink,
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +
@@ -321,7 +322,7 @@ export default Plugin.define({
             : outcome === "interrupted"
               ? "Prompt stopped"
               : "Prompt finished";
-      const url = sessionDeepLink(options.pwaUrl, sessionID) ?? options.pwaUrl ?? undefined;
+      const url = chatDeepLink(options.pwaUrl, sessionID) ?? options.pwaUrl ?? undefined;
       const title = sessionTitle.length > 80 ? `${sessionTitle.slice(0, 77)}…` : sessionTitle;
 
       if (options.webPush) {
@@ -557,11 +558,12 @@ export default Plugin.define({
         const data = (input ?? {}) as { title?: string; body?: string };
         const title = data.title?.trim() || "OpenCode Pocket";
         const body = data.body?.trim() || "Notifications are working. You will hear from Pocket when files are ready.";
+        const testUrl = chatListDeepLink(options.pwaUrl) ?? options.pwaUrl ?? undefined;
         const result = await mutateState(async (state) => {
           const sent = await sendWebPush(state, {
             title,
             body,
-            url: options.pwaUrl ?? undefined,
+            url: testUrl,
             tag: "pocket:test",
           });
           if (sent.gone.length > 0) {

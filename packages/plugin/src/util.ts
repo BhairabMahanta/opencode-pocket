@@ -323,4 +323,16 @@ export function sessionDeepLink(pwaUrl: string | null, sessionID: string): strin
   return `${pwaUrl}#/session/${encodeURIComponent(sessionID)}`;
 }
 
+/** Build the tap-to-open PWA link for a chat conversation. */
+export function chatDeepLink(pwaUrl: string | null, sessionID: string): string | null {
+  if (!pwaUrl) return null;
+  return `${pwaUrl}#/chat/${encodeURIComponent(sessionID)}`;
+}
+
+/** Build the tap-to-open PWA link for the Chat tab (conversation list). */
+export function chatListDeepLink(pwaUrl: string | null): string | null {
+  if (!pwaUrl) return null;
+  return `${pwaUrl}#/chat`;
+}
+
 export type { DEFAULT_OPTIONS } from "./types.js";

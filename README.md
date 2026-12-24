@@ -44,7 +44,7 @@ Scan it with your phone camera (or open the printed link). Pocket opens in your 
 - **Make it an app:** Chrome menu **⋮ → Add to Home screen**.
 - **Prefer typing it in?** Open <https://bhairabmahanta.github.io/opencode-pocket/>, enter the HTTPS tunnel URL from your OpenCode app (`opencode pair --remote` shows it) and the password from the OpenCode service file — Linux: `~/.config/opencode/service.json` (or `$XDG_CONFIG_HOME/opencode/service.json`), Windows: `%USERPROFILE%\.config\opencode\service.json`. (The hosted app is HTTPS, so browsers block plain `http://` LAN URLs as mixed content; use the tunnel, or self-host Pocket over HTTP for LAN-only use.)
 - **Pair options:** `npx opencode-pocket pair --remote`, `--server <url>`, `--pwa <url>`, `--password <pw>`, `--help`. From a clone of this repo, `npm run pair` does the same. On Linux the command also reads `$XDG_CONFIG_HOME/opencode/service.json`; on Windows it also checks `%APPDATA%\opencode\service.json`.
-- **Notifications:** Pocket → **Settings → Notifications → Enable notifications** → **Send test**.
+- **Notifications:** Pocket → **Settings → Notifications → Enable notifications** → **Send test**. Tapping a prompt-finished notification opens that chat directly; test notifications open the Chat tab.
 
 That's it. Ask your agent for something ("Make me an attendance sheet as a PDF") — when the turn finishes the file appears under **Files**, and a tap-to-open link lands in the chat if the agent called `pocket_share`.
 
