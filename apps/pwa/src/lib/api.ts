@@ -180,19 +180,34 @@ export class Api {
 
   async messages(
     sessionID: string,
-    options: { limit?: number; order?: "asc" | "desc"; cursor?: string } = {},
+    options: { limit?: number; order?: "asc" | "desc"; cursor?: string; type?: string; signal?: AbortSignal } = {},
   ): Promise<{ data: ChatMessage[]; cursor?: { previous?: string | null; next?: string | null } }> {
+    const params: Record<string, string | undefined> = {
+      limit: String(options.limit ?? 100),
+      type: options.type || undefined,
+      cursor: options.cursor || undefined,
+    };
+    // OpenCode rejects `order` combined with a cursor; the cursor already encodes it.
+    if (!options.cursor) params.order = options.order ?? "desc";
     const data = await this.request<{ data?: ChatMessage[]; cursor?: { previous?: string | null; next?: string | null } }>(
       `/api/session/${encodeURIComponent(sessionID)}/message`,
-      {
-        params: {
-          limit: String(options.limit ?? 100),
-          order: options.order ?? "desc",
-          cursor: options.cursor || undefined,
-        },
-      },
+      { params, signal: options.signal },
     );
     return { data: data?.data ?? [], cursor: data?.cursor };
+  }
+
+  /** Delete a session on the computer (also deletes its child/forked sessions). */
+  async deleteSession(sessionID: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}`, { method: "DELETE" });
+  }
+
+  /** Fork a session into a new child session. Omit `before` to copy the full history. */
+  async forkSession(sessionID: string, before?: string): Promise<SessionInfo> {
+    const data = await this.request<SessionInfo | { data?: SessionInfo }>(
+      `/api/session/${encodeURIComponent(sessionID)}/fork`,
+      { method: "POST", body: before ? { before } : {} },
+    );
+    return (data as any)?.data ?? (data as SessionInfo);
   }
 
   async prompt(

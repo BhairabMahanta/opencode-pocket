@@ -159,7 +159,7 @@ export interface ChatAttachment {
 
 export interface ChatMessage {
   id: string;
-  type: "user" | "assistant" | "idle" | "system" | "agent-switched" | string;
+  type: "user" | "assistant" | "idle" | "system" | "agent-switched" | "compaction" | string;
   time?: { created?: number };
   /** User messages carry text directly. */
   text?: string;
@@ -168,6 +168,11 @@ export interface ChatMessage {
   agent?: string;
   model?: { providerID?: string; id?: string; variant?: string };
   content?: ChatPart[];
+  /** Compaction messages (`type: "compaction"`). */
+  status?: "running" | "completed" | "failed" | string;
+  reason?: "auto" | "manual" | string;
+  summary?: string;
+  error?: unknown;
   [key: string]: unknown;
 }
 

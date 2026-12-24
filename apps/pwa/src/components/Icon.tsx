@@ -116,6 +116,15 @@ const paths: Record<string, ReactNode> = {
       <path d="M10 11v5M14 11v5" />
     </>
   ),
+  fork: (
+    <>
+      <circle cx="6" cy="5" r="2.1" />
+      <circle cx="18" cy="5" r="2.1" />
+      <circle cx="12" cy="19" r="2.1" />
+      <path d="M6 7.1v3.4a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.1" />
+      <path d="M12 13.5v3.4" />
+    </>
+  ),
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />

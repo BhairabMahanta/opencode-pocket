@@ -14,7 +14,7 @@ import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { EmptyState } from "../components/FileCard";
 import { Icon } from "../components/Icon";
-import { Sheet } from "../components/Sheet";
+import { Sheet, SheetAction } from "../components/Sheet";
 import { FolderBrowser } from "../components/FolderBrowser";
 import { baseName, dirKey, formatBytes, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
 import {
@@ -139,6 +139,105 @@ const CHAT_EVENTS = [
   "session.idle",
 ];
 
+const MESSAGE_PAGE_SIZE = 40;
+const REFRESH_PAGE_SIZE = 20;
+const COMPACTION_PAGE_SIZE = 20;
+const SHOW_ALL_HISTORY_PREFIX = "pocket:showAll:";
+
+/** One-shot flag set when a forked chat should open with older history expanded. */
+function peekShowAllHistory(sessionID: string): boolean {
+  try {
+    return sessionStorage.getItem(`${SHOW_ALL_HISTORY_PREFIX}${sessionID}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function clearShowAllHistory(sessionID: string): void {
+  try {
+    sessionStorage.removeItem(`${SHOW_ALL_HISTORY_PREFIX}${sessionID}`);
+  } catch {
+    // ignore storage limits
+  }
+}
+
+function messageTime(message: ChatMessage): number {
+  return typeof message.time?.created === "number" ? message.time.created : 0;
+}
+
+function sortChronological(messages: ChatMessage[]): ChatMessage[] {
+  return [...messages].sort((a, b) => messageTime(a) - messageTime(b));
+}
+
+/** Merge a fresh newest-page fetch into the already loaded timeline without dropping older pages. */
+function mergeLatestMessages(prev: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
+  if (latest.length === 0) return prev;
+  const map = new Map(prev.map((message) => [message.id, message]));
+  for (const message of latest) map.set(message.id, message);
+  return sortChronological([...map.values()]);
+}
+
+/** Prepend a page of older messages, deduping anything already loaded. */
+function mergeOlderMessages(prev: ChatMessage[], older: ChatMessage[]): ChatMessage[] {
+  if (older.length === 0) return prev;
+  const existing = new Set(prev.map((message) => message.id));
+  const additions = older.filter((message) => !existing.has(message.id));
+  if (additions.length === 0) return prev;
+  return sortChronological([...additions, ...prev]);
+}
+
+function compactionStatus(message: ChatMessage): string {
+  return typeof message.status === "string" && message.status ? message.status : "completed";
+}
+
+function latestCompletedCompaction(compactions: ChatMessage[]): ChatMessage | null {
+  // `compactions` is chronological; walk backwards to the newest completed one.
+  for (let index = compactions.length - 1; index >= 0; index--) {
+    const item = compactions[index]!;
+    if (compactionStatus(item) === "completed") return item;
+  }
+  return null;
+}
+
+/**
+ * Timeline shown in the chat:
+ * - No compaction: every loaded message (older pages load on demand).
+ * - Compaction exists & history collapsed: latest completed compaction + messages after it only.
+ * - History expanded: loaded history, with the latest compaction card kept pinned as a boundary.
+ */
+function buildVisibleTimeline(
+  messages: ChatMessage[],
+  compactions: ChatMessage[],
+  boundary: ChatMessage | null,
+  historyExpanded: boolean,
+): ChatMessage[] {
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  if (!boundary) return sortChronological([...byId.values()]);
+
+  if (historyExpanded) {
+    if (!byId.has(boundary.id)) byId.set(boundary.id, boundary);
+    const oldest = messages.length > 0 ? messageTime(sortChronological(messages)[0]!) : 0;
+    for (const compaction of compactions) {
+      if (!byId.has(compaction.id) && messageTime(compaction) >= oldest) byId.set(compaction.id, compaction);
+    }
+    return sortChronological([...byId.values()]);
+  }
+
+  if (!byId.has(boundary.id)) byId.set(boundary.id, boundary);
+  const cutoff = messageTime(boundary);
+  const result: ChatMessage[] = [];
+  for (const message of byId.values()) {
+    if (message.id === boundary.id) result.push(message);
+    else if (messageTime(message) > cutoff) result.push(message);
+  }
+  for (const compaction of compactions) {
+    if (compaction.id !== boundary.id && !byId.has(compaction.id) && messageTime(compaction) >= cutoff) {
+      result.push(compaction);
+    }
+  }
+  return sortChronological(result);
+}
+
 /* -------------------------------------------------------------------------- */
 /* Chat list                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -160,7 +259,7 @@ interface FolderOption {
 }
 
 export function ChatListPage() {
-  const { api, offline, projects, deliverables } = useApp();
+  const { api, offline, projects, deliverables, toast } = useApp();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -168,7 +267,30 @@ export function ChatListPage() {
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [deleting, setDeleting] = useState(false);
+  const [menuSession, setMenuSession] = useState<SessionInfo | null>(null);
   const initializedExpanded = useRef(false);
+
+  const enterSelectMode = useCallback((preselect?: string) => {
+    setSelectMode(true);
+    setSelectedIds(preselect ? new Set([preselect]) : new Set());
+  }, []);
+
+  const exitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, []);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -183,6 +305,12 @@ export function ChatListPage() {
           (session) => !!session.location?.directory && isSafeRoot(session.location.directory),
         );
         setSessions(list);
+        setSelectedIds((prev) => {
+          if (prev.size === 0) return prev;
+          const known = new Set(list.map((session) => session.id));
+          const next = new Set([...prev].filter((id) => known.has(id)));
+          return next.size === prev.size ? prev : next;
+        });
         setError(null);
       } catch (err: any) {
         if (!options?.silent) setError(err?.message ?? "Could not load sessions");
@@ -309,12 +437,86 @@ export function ChatListPage() {
 
   const activeFolder = folderFilter ? folderOptions.find((folder) => folder.key === folderFilter) ?? null : null;
   const forceExpanded = query.trim() !== "" || folderFilter !== null;
+  const allVisibleSelected = visibleSessions.length > 0 && visibleSessions.every((session) => selectedIds.has(session.id));
+
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds((prev) => {
+      const visibleIds = visibleSessions.map((session) => session.id);
+      if (visibleIds.length > 0 && visibleIds.every((id) => prev.has(id))) return new Set();
+      return new Set(visibleIds);
+    });
+  }, [visibleSessions]);
+
+  const deleteSessions = useCallback(
+    async (ids: string[]) => {
+      if (offline || deleting) return;
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return;
+      const first = sessions.find((session) => session.id === unique[0]);
+      const firstTitle = first?.title?.trim() || "Untitled chat";
+      const message =
+        unique.length === 1
+          ? `Delete “${firstTitle}” from your computer?\n\nThis cannot be undone. Files on disk are untouched. Any chats forked from this chat are also deleted.`
+          : `Delete ${unique.length} chats from your computer?\n\nThis cannot be undone. Files on disk are untouched. Any chats forked from these chats are also deleted.`;
+      if (!window.confirm(message)) return;
+      setDeleting(true);
+      try {
+        const results = await Promise.allSettled(
+          unique.map(async (sessionID) => {
+            await api.deleteSession(sessionID);
+          }),
+        );
+        const deleted = new Set<string>();
+        let failed = 0;
+        results.forEach((result, index) => {
+          const sessionID = unique[index]!;
+          if (result.status === "fulfilled") {
+            deleted.add(sessionID);
+          } else {
+            const reason: any = result.reason;
+            if (reason?.status === 404) deleted.add(sessionID);
+            else failed += 1;
+          }
+        });
+        for (const sessionID of deleted) saveManualPreview(sessionID, "");
+        if (deleted.size > 0) {
+          setSessions((prev) => prev.filter((session) => !deleted.has(session.id)));
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const sessionID of deleted) next.delete(sessionID);
+            return next;
+          });
+        }
+        if (failed === 0) {
+          toast(deleted.size === 1 ? "Chat deleted" : `${deleted.size} chats deleted`);
+          exitSelectMode();
+        } else if (deleted.size > 0) {
+          toast(`Deleted ${deleted.size} chat${deleted.size === 1 ? "" : "s"} · ${failed} failed`);
+        } else {
+          toast(unique.length === 1 ? "Could not delete this chat" : "Could not delete those chats");
+        }
+        void load({ silent: true });
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [api, deleting, exitSelectMode, load, offline, sessions, toast],
+  );
 
   return (
     <Shell active="chat">
       <div className="masthead">
         <div className="masthead-row">
           <h1 className="masthead-title">Chat</h1>
+          {!offline && !loading && sessions.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-small chat-select-btn"
+              onClick={() => (selectMode ? exitSelectMode() : enterSelectMode())}
+            >
+              {selectMode ? "Done" : "Select"}
+            </button>
+          )}
         </div>
         <p className="masthead-sub">
           Prompt your agent <em>from right here.</em>
@@ -480,18 +682,15 @@ export function ChatListPage() {
                       <div className="chat-folder-list" id={panelId}>
                         {group.sessions.map((session) => {
                           const busy = isBusySession(session);
-                          return (
-                            <button
-                              type="button"
-                              className="row-btn chat-session-row"
-                              key={session.id}
-                              onClick={() => navigate({ name: "chatSession", id: session.id })}
-                            >
+                          const title = session.title?.trim() || "Untitled chat";
+                          const selected = selectedIds.has(session.id);
+                          const rowContent = (
+                            <>
                               <span className={`row-tile chat-tile small${busy ? " busy" : ""}`}>
                                 <Icon name="chat" size={18} />
                               </span>
                               <span className="row-main">
-                                <span className="row-title">{session.title?.trim() || "Untitled chat"}</span>
+                                <span className="row-title">{title}</span>
                                 <span className="row-sub">{session.model?.id ? session.model.id : "OpenCode chat"}</span>
                               </span>
                               <span className="chat-session-side">
@@ -503,9 +702,54 @@ export function ChatListPage() {
                                 ) : (
                                   <span className="meta-chip">{timeAgo(session.time?.updated ?? session.time?.created)}</span>
                                 )}
-                                <Icon name="chevronRight" size={18} className="row-chevron" />
+                                {!selectMode && <Icon name="chevronRight" size={18} className="row-chevron" />}
                               </span>
-                            </button>
+                            </>
+                          );
+                          return (
+                            <div
+                              className={`row-btn chat-session-row${selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}`}
+                              key={session.id}
+                            >
+                              {selectMode ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={`chat-select-check${selected ? " checked" : ""}`}
+                                    onClick={() => toggleSelect(session.id)}
+                                    aria-label={selected ? `Deselect ${title}` : `Select ${title}`}
+                                    aria-pressed={selected}
+                                  >
+                                    {selected && <Icon name="check" size={15} strokeWidth={2.5} />}
+                                  </button>
+                                  <button type="button" className="chat-session-open" onClick={() => toggleSelect(session.id)}>
+                                    {rowContent}
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="chat-session-open"
+                                    onClick={() => navigate({ name: "chatSession", id: session.id })}
+                                  >
+                                    {rowContent}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn chat-row-more"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setMenuSession(session);
+                                    }}
+                                    aria-label={`Actions for ${title}`}
+                                    title="Chat actions"
+                                  >
+                                    <Icon name="more" size={18} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
@@ -513,6 +757,26 @@ export function ChatListPage() {
                   </section>
                 );
               })}
+            </div>
+          )}
+
+          {selectMode && (
+            <div className="chat-bulk-bar" role="region" aria-label="Selected chats">
+              <button type="button" className="link-btn" onClick={toggleSelectAll} disabled={deleting}>
+                {allVisibleSelected ? "Clear all" : "Select all"}
+              </button>
+              <span className="chat-bulk-count">
+                {selectedIds.size} selected
+              </span>
+              <button
+                type="button"
+                className="btn btn-small chat-bulk-delete"
+                disabled={selectedIds.size === 0 || deleting}
+                onClick={() => void deleteSessions([...selectedIds])}
+              >
+                {deleting ? <span className="spinner" /> : <Icon name="trash" size={15} />}
+                Delete
+              </button>
             </div>
           )}
 
@@ -530,6 +794,47 @@ export function ChatListPage() {
               navigate({ name: "chatSession", id: session.id });
             }}
           />
+
+          <Sheet
+            open={!!menuSession}
+            title={menuSession?.title?.trim() || "Chat"}
+            onClose={() => setMenuSession(null)}
+          >
+            {menuSession && (
+              <>
+                <SheetAction
+                  icon="chat"
+                  label="Open chat"
+                  onClick={() => {
+                    const sessionID = menuSession.id;
+                    setMenuSession(null);
+                    navigate({ name: "chatSession", id: sessionID });
+                  }}
+                />
+                <SheetAction
+                  icon="check"
+                  label="Select"
+                  hint="Pick chats to delete in bulk"
+                  onClick={() => {
+                    const sessionID = menuSession.id;
+                    setMenuSession(null);
+                    enterSelectMode(sessionID);
+                  }}
+                />
+                <SheetAction
+                  icon="trash"
+                  label="Delete chat"
+                  hint="Delete on your computer; files stay untouched"
+                  danger
+                  onClick={() => {
+                    const sessionID = menuSession.id;
+                    setMenuSession(null);
+                    void deleteSessions([sessionID]);
+                  }}
+                />
+              </>
+            )}
+          </Sheet>
         </>
       )}
     </Shell>
@@ -723,6 +1028,13 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [viewerDraft, setViewerDraft] = useState("");
   const [frameNonce, setFrameNonce] = useState(0);
   const [streamNonce, setStreamNonce] = useState(0);
+  const [compactions, setCompactions] = useState<ChatMessage[]>([]);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [forking, setForking] = useState(false);
+  const [deletingChat, setDeletingChat] = useState(false);
 
   const liveRef = useRef<Record<string, string>>({});
   const liveFlushTimer = useRef<number | undefined>(undefined);
@@ -742,10 +1054,20 @@ export function ChatSessionPage({ id }: { id: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const firstPromptSentRef = useRef(false);
+  const activeIdRef = useRef(id);
+  const requestSeqRef = useRef(0);
+  const olderCursorRef = useRef<string | null>(null);
+  const loadingOlderRef = useRef(false);
+  activeIdRef.current = id;
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  const setOlderCursorValue = useCallback((cursor: string | null) => {
+    olderCursorRef.current = cursor;
+    setOlderCursor(cursor);
+  }, []);
 
   const allCommands = useMemo(() => {
     const own = new Set(POCKET_COMMANDS.map((item) => item.name));
@@ -765,6 +1087,9 @@ export function ChatSessionPage({ id }: { id: string }) {
     setSideLoading(null);
     setModels([]);
     setModelOpen(false);
+    setChatMenuOpen(false);
+    setForking(false);
+    setDeletingChat(false);
   }, [id]);
 
   useEffect(() => {
@@ -794,12 +1119,12 @@ export function ChatSessionPage({ id }: { id: string }) {
   const refreshTimeline = useCallback(async () => {
     if (offline) return;
     try {
-      const page = await api.messages(id, { limit: 150, order: "desc" });
-      const ordered = [...page.data].reverse();
-      if (!mountedRef.current) return;
-      setMessages(ordered);
+      const page = await api.messages(id, { limit: REFRESH_PAGE_SIZE, order: "desc" });
+      const latest = sortChronological(page.data);
+      if (!mountedRef.current || activeIdRef.current !== id) return;
+      setMessages((prev) => mergeLatestMessages(prev, latest));
       setError(null);
-      const ids = new Set(ordered.map((message) => message.id));
+      const ids = new Set(latest.map((message) => message.id));
       const nextLive: Record<string, string> = {};
       let changed = false;
       for (const [key, value] of Object.entries(liveRef.current)) {
@@ -811,7 +1136,18 @@ export function ChatSessionPage({ id }: { id: string }) {
         setLive(nextLive);
       }
     } catch (err: any) {
-      if (mountedRef.current && err?.status === 404) setError("This chat no longer exists.");
+      if (mountedRef.current && activeIdRef.current === id && err?.status === 404) setError("This chat no longer exists.");
+    }
+  }, [api, id, offline]);
+
+  const refreshCompactions = useCallback(async () => {
+    if (offline) return;
+    try {
+      const page = await api.messages(id, { limit: COMPACTION_PAGE_SIZE, order: "desc", type: "compaction" });
+      if (!mountedRef.current || activeIdRef.current !== id) return;
+      setCompactions(sortChronological(page.data));
+    } catch {
+      // Compaction metadata is best-effort; messages still carry compaction rows when present.
     }
   }, [api, id, offline]);
 
@@ -822,6 +1158,120 @@ export function ChatSessionPage({ id }: { id: string }) {
     },
     [refreshTimeline],
   );
+
+  const loadOlder = useCallback(async () => {
+    if (offline) return;
+    const cursor = olderCursorRef.current;
+    if (!cursor || loadingOlderRef.current) return;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    const node = scrollRef.current;
+    const previousHeight = node?.scrollHeight ?? 0;
+    const previousTop = node?.scrollTop ?? 0;
+    try {
+      const page = await api.messages(id, { limit: MESSAGE_PAGE_SIZE, cursor });
+      if (!mountedRef.current || activeIdRef.current !== id) return;
+      const older = sortChronological(page.data);
+      setOlderCursorValue(page.cursor?.next ?? null);
+      if (older.length > 0) {
+        setMessages((prev) => mergeOlderMessages(prev, older));
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            el.scrollTop = previousTop + (el.scrollHeight - previousHeight);
+            stickRef.current = false;
+          });
+        });
+      }
+    } catch (err: any) {
+      if (!mountedRef.current || activeIdRef.current !== id) return;
+      if (err?.status === 404) {
+        setError("This chat no longer exists.");
+      } else {
+        if (err?.status === 400) setOlderCursorValue(null);
+        toast(err?.message ?? "Couldn't load earlier messages");
+      }
+    } finally {
+      loadingOlderRef.current = false;
+      if (mountedRef.current && activeIdRef.current === id) setLoadingOlder(false);
+    }
+  }, [api, id, offline, setOlderCursorValue, toast]);
+
+  const expandEarlierHistory = useCallback(() => {
+    const node = scrollRef.current;
+    const previousHeight = node?.scrollHeight ?? 0;
+    const previousTop = node?.scrollTop ?? 0;
+    setHistoryExpanded(true);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        el.scrollTop = previousTop + (el.scrollHeight - previousHeight);
+        stickRef.current = false;
+      });
+    });
+    if (olderCursorRef.current) void loadOlder();
+  }, [loadOlder]);
+
+  const collapseEarlierHistory = useCallback(() => {
+    setHistoryExpanded(false);
+    stickRef.current = false;
+  }, []);
+
+  const forkChat = useCallback(
+    async (revealAllHistory: boolean) => {
+      if (offline || forking || deletingChat) return;
+      setForking(true);
+      try {
+        const created = await api.forkSession(id);
+        if (!created?.id) throw new Error("Fork did not return a new chat.");
+        if (revealAllHistory) {
+          try {
+            sessionStorage.setItem(`${SHOW_ALL_HISTORY_PREFIX}${created.id}`, "1");
+          } catch {
+            // ignore storage limits
+          }
+        }
+        setChatMenuOpen(false);
+        toast(revealAllHistory ? "Chat forked" : "Forked from latest compaction");
+        navigate({ name: "chatSession", id: created.id });
+      } catch (err: any) {
+        toast(err?.message ?? "Could not fork this chat");
+      } finally {
+        if (mountedRef.current) setForking(false);
+      }
+    },
+    [api, deletingChat, forking, id, offline, toast],
+  );
+
+  const deleteChat = useCallback(async () => {
+    if (offline || deletingChat || forking) return;
+    if (
+      !window.confirm(
+        "Delete this chat from your computer?\n\nThis cannot be undone. Files on disk are untouched. Any chats forked from this chat are also deleted.",
+      )
+    ) {
+      return;
+    }
+    setDeletingChat(true);
+    try {
+      await api.deleteSession(id);
+      saveManualPreview(id, "");
+      try {
+        sessionStorage.removeItem(`pocket:draft:${id}`);
+      } catch {
+        // ignore
+      }
+      setChatMenuOpen(false);
+      toast("Chat deleted");
+      navigate({ name: "chat" });
+    } catch (err: any) {
+      toast(err?.message ?? "Could not delete this chat");
+    } finally {
+      if (mountedRef.current) setDeletingChat(false);
+    }
+  }, [api, deletingChat, forking, id, offline, toast]);
 
   const refreshUsage = useCallback(async () => {
     if (offline) return;
@@ -865,6 +1315,18 @@ export function ChatSessionPage({ id }: { id: string }) {
   // Initial load.
   useEffect(() => {
     mountedRef.current = true;
+    const requestID = ++requestSeqRef.current;
+    const revealAllHistory = peekShowAllHistory(id);
+    loadingOlderRef.current = false;
+    setLoadingOlder(false);
+    setOlderCursorValue(null);
+    setMessages([]);
+    setCompactions([]);
+    setHistoryExpanded(revealAllHistory);
+    setPermissions([]);
+    setBusy(false);
+    setBlocked(false);
+    setError(null);
     if (offline) {
       setLoading(false);
       return () => {
@@ -872,49 +1334,58 @@ export function ChatSessionPage({ id }: { id: string }) {
       };
     }
     setLoading(true);
-    setError(null);
     void (async () => {
       try {
         const info = await api.session(id);
+        if (requestID !== requestSeqRef.current || !mountedRef.current) return;
         if (!info.location?.directory || !isSafeRoot(info.location.directory)) {
-          if (mountedRef.current) {
+          if (requestID === requestSeqRef.current && mountedRef.current) {
             setBlocked(true);
             setError("This chat is outside Pocket's allowed project folders (drive root, home or system folders are blocked).");
             setLoading(false);
           }
           return;
         }
-        const [page, pending] = await Promise.all([
-          api.messages(id, { limit: 150, order: "desc" }),
+        const [page, compactionPage, pending] = await Promise.all([
+          api.messages(id, { limit: MESSAGE_PAGE_SIZE, order: "desc" }),
+          api.messages(id, { limit: COMPACTION_PAGE_SIZE, order: "desc", type: "compaction" }).catch(() => ({
+            data: [] as ChatMessage[],
+            cursor: undefined,
+          })),
           api.sessionPermissions(id).catch(() => [] as PermissionRequest[]),
         ]);
-        if (!mountedRef.current) return;
+        if (requestID !== requestSeqRef.current || !mountedRef.current) return;
+        if (revealAllHistory) clearShowAllHistory(id);
         setSession(info);
-        setMessages([...page.data].reverse());
+        setMessages(sortChronological(page.data));
+        setCompactions(sortChronological(compactionPage.data));
+        setOlderCursorValue(page.cursor?.next ?? null);
         setPermissions(pending);
         setBusy(isBusySession(info));
         void api
           .contextUsage(id)
           .then((next) => {
-            if (mountedRef.current && next) setUsage(next);
+            if (mountedRef.current && activeIdRef.current === id && next) setUsage(next);
           })
           .catch(() => {});
         void api
           .preview(id)
           .then((info) => {
-            if (mountedRef.current) setPluginPreview(info?.url ? info : null);
+            if (mountedRef.current && activeIdRef.current === id) setPluginPreview(info?.url ? info : null);
           })
           .catch(() => {});
       } catch (err: any) {
-        if (mountedRef.current) setError(err?.status === 404 ? "This chat no longer exists." : err?.message ?? "Could not load this chat");
+        if (requestID === requestSeqRef.current && mountedRef.current) {
+          setError(err?.status === 404 ? "This chat no longer exists." : err?.message ?? "Could not load this chat");
+        }
       } finally {
-        if (mountedRef.current) setLoading(false);
+        if (requestID === requestSeqRef.current && mountedRef.current) setLoading(false);
       }
     })();
     return () => {
       mountedRef.current = false;
     };
-  }, [api, id, offline]);
+  }, [api, id, offline, setOlderCursorValue]);
 
   // Commands and modes (agents) available for this chat's project folder.
   const sessionDir = session?.location?.directory ?? "";
@@ -962,6 +1433,7 @@ export function ChatSessionPage({ id }: { id: string }) {
           onOpen: () => {
             // Catch up on anything missed while disconnected (phone sleep, tunnel drop, reconnect).
             scheduleTimelineRefresh(60);
+            void refreshCompactions();
             void refreshSessionInfo();
             void refreshPermissions();
             scheduleUsageRefresh(150);
@@ -1013,11 +1485,13 @@ export function ChatSessionPage({ id }: { id: string }) {
               case "session.compaction.started":
                 addBusy(true);
                 scheduleUsageRefresh(400);
+                void refreshCompactions();
                 break;
               case "session.compaction.ended":
               case "session.compaction.failed":
                 scheduleUsageRefresh(250);
                 scheduleTimelineRefresh(220);
+                void refreshCompactions();
                 break;
               case "session.agent.selected":
                 if (typeof data.agent === "string" && data.agent) {
@@ -1083,7 +1557,20 @@ export function ChatSessionPage({ id }: { id: string }) {
       if (usageTimer.current) window.clearTimeout(usageTimer.current);
       if (liveFlushTimer.current) window.clearTimeout(liveFlushTimer.current);
     };
-  }, [api, id, offline, blocked, refreshSessionInfo, refreshPreview, refreshPermissions, scheduleTimelineRefresh, scheduleUsageRefresh, toast, streamNonce]);
+  }, [
+    api,
+    id,
+    offline,
+    blocked,
+    refreshSessionInfo,
+    refreshCompactions,
+    refreshPreview,
+    refreshPermissions,
+    scheduleTimelineRefresh,
+    scheduleUsageRefresh,
+    toast,
+    streamNonce,
+  ]);
 
   // Safety-net polling while this chat is open: catches missed SSE events after phone sleep, tunnel drops or
   // background throttling. Polls faster during a turn and slowly while idle; only while the page is visible.
@@ -1129,6 +1616,7 @@ export function ChatSessionPage({ id }: { id: string }) {
       if (offline || blocked) return;
       if (document.visibilityState === "hidden") return;
       void refreshTimeline();
+      void refreshCompactions();
       void refreshSessionInfo();
       void refreshPermissions();
       scheduleUsageRefresh(80);
@@ -1150,7 +1638,7 @@ export function ChatSessionPage({ id }: { id: string }) {
       window.removeEventListener("online", wake);
       if (wakeTimer.current) window.clearTimeout(wakeTimer.current);
     };
-  }, [offline, blocked, refreshTimeline, refreshSessionInfo, refreshPermissions, scheduleUsageRefresh, refreshPreview]);
+  }, [offline, blocked, refreshTimeline, refreshCompactions, refreshSessionInfo, refreshPermissions, scheduleUsageRefresh, refreshPreview]);
 
   // Keep the newest content in view when the user is already near the bottom.
   const liveText = Object.values(live).join("");
@@ -1531,11 +2019,36 @@ export function ChatSessionPage({ id }: { id: string }) {
   }, [allCommands, slashQuery]);
   const showCommandMenu = !offline && !error && slashQuery !== null && commandSuggestions.length > 0 && !commandsOpen;
 
+  const knownCompactions = useMemo(() => {
+    const map = new Map<string, ChatMessage>();
+    for (const message of messages) {
+      if (message.type === "compaction") map.set(message.id, message);
+    }
+    for (const compaction of compactions) map.set(compaction.id, compaction);
+    return sortChronological([...map.values()]);
+  }, [compactions, messages]);
+  const compactionBoundary = useMemo(() => latestCompletedCompaction(knownCompactions), [knownCompactions]);
+  const visibleMessages = useMemo(
+    () => buildVisibleTimeline(messages, knownCompactions, compactionBoundary, historyExpanded),
+    [messages, knownCompactions, compactionBoundary, historyExpanded],
+  );
+  const hiddenBeforeBoundary = useMemo(() => {
+    if (!compactionBoundary) return false;
+    const cutoff = messageTime(compactionBoundary);
+    return messages.some((message) => message.id !== compactionBoundary.id && messageTime(message) < cutoff);
+  }, [messages, compactionBoundary]);
+  const completedCompactionCount = useMemo(() => {
+    const loadedCount = knownCompactions.filter((message) => compactionStatus(message) === "completed").length;
+    return Math.max(loadedCount, usage?.compactionCount ?? 0);
+  }, [knownCompactions, usage]);
+  const hasOlder = !!olderCursor;
+  const canShowEarlierHistory = !!compactionBoundary && (hasOlder || hiddenBeforeBoundary);
+
   // ---- Live preview: plugin-registered URL > manual override > auto-detected from the conversation.
   const detectedPreview = useMemo(() => {
     const ignore = [api.base, ...(serverInfo?.urls ?? [])];
-    return extractPreviewCandidates(messages, ignore)[0] ?? "";
-  }, [api.base, messages, serverInfo]);
+    return extractPreviewCandidates(visibleMessages, ignore)[0] ?? "";
+  }, [api.base, visibleMessages, serverInfo]);
   const previewRaw = manualPreview || pluginPreview?.url || detectedPreview || "";
   const previewTargetUrl = useMemo(() => {
     if (!previewRaw) return "";
@@ -1589,15 +2102,26 @@ export function ChatSessionPage({ id }: { id: string }) {
           </div>
         </div>
         {!offline && (
-          <button
-            type="button"
-            className="icon-btn bordered"
-            onClick={() => navigate({ name: "session", id })}
-            aria-label="View files in this chat"
-            title="Files in this chat"
-          >
-            <Icon name="inbox" size={19} />
-          </button>
+          <div className="chat-header-actions">
+            <button
+              type="button"
+              className="icon-btn bordered"
+              onClick={() => navigate({ name: "session", id })}
+              aria-label="View files in this chat"
+              title="Files in this chat"
+            >
+              <Icon name="inbox" size={19} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn bordered"
+              onClick={() => setChatMenuOpen(true)}
+              aria-label="Chat actions"
+              title="Chat actions"
+            >
+              <Icon name="more" size={19} />
+            </button>
+          </div>
         )}
       </header>
 
@@ -1684,7 +2208,39 @@ export function ChatSessionPage({ id }: { id: string }) {
               </div>
             ) : (
               <>
-                {messages.length === 0 && liveEntries.length === 0 && !busy && (
+                {(canShowEarlierHistory ||
+                  (historyExpanded && !!compactionBoundary) ||
+                  (!compactionBoundary && hasOlder) ||
+                  (historyExpanded && hasOlder)) && (
+                  <div className="chat-history-controls">
+                    {compactionBoundary && !historyExpanded && canShowEarlierHistory && (
+                      <button type="button" className="chat-history-btn" onClick={expandEarlierHistory}>
+                        <Icon name="chevronDown" size={14} />
+                        Show earlier history
+                        {completedCompactionCount > 0
+                          ? ` · ${completedCompactionCount} compaction${completedCompactionCount === 1 ? "" : "s"}`
+                          : ""}
+                      </button>
+                    )}
+                    {compactionBoundary && historyExpanded && (
+                      <button type="button" className="chat-history-btn" onClick={collapseEarlierHistory}>
+                        Hide earlier history
+                      </button>
+                    )}
+                    {(!compactionBoundary || historyExpanded) && hasOlder && (
+                      <button
+                        type="button"
+                        className="chat-history-btn"
+                        onClick={() => void loadOlder()}
+                        disabled={loadingOlder}
+                      >
+                        {loadingOlder ? <span className="spinner" /> : <Icon name="chevronDown" size={14} />}
+                        {loadingOlder ? "Loading earlier…" : "Load earlier messages"}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {visibleMessages.length === 0 && liveEntries.length === 0 && !busy && (
                   <div className="chat-empty">
                     <div className="chat-empty-title">Say something.</div>
                     <div className="chat-empty-text">
@@ -1706,7 +2262,7 @@ export function ChatSessionPage({ id }: { id: string }) {
                     </div>
                   </div>
                 )}
-                {messages.map((message) => renderTimelineMessage(message, setLightbox))}
+                {visibleMessages.map((message) => renderTimelineMessage(message, setLightbox))}
                 {liveEntries.map(([messageID, text]) => (
                   <div className="chat-row assistant" key={`live-${messageID}`}>
                     <div className="chat-assistant">
@@ -2087,6 +2643,34 @@ export function ChatSessionPage({ id }: { id: string }) {
         </div>
       </Sheet>
 
+      <Sheet open={chatMenuOpen} title="Chat actions" onClose={() => setChatMenuOpen(false)}>
+        {compactionBoundary && (
+          <SheetAction
+            icon="fork"
+            label="Fork from latest compaction"
+            hint="New chat with the latest summary + messages after it; older history hidden"
+            onClick={() => void forkChat(false)}
+          />
+        )}
+        <SheetAction
+          icon="fork"
+          label={compactionBoundary ? "Fork entire chat" : "Fork chat"}
+          hint="Copy this chat to a new session"
+          onClick={() => void forkChat(true)}
+        />
+        <SheetAction
+          icon="trash"
+          label="Delete chat"
+          hint="Delete on your computer; files stay untouched"
+          danger
+          onClick={() => void deleteChat()}
+        />
+        <p className="sheet-hint">
+          Forked chats are child sessions on your computer — deleting a chat also deletes its forked chats. Deleting never
+          removes files from disk.
+        </p>
+      </Sheet>
+
       {lightbox && (
         <div
           className="chat-lightbox"
@@ -2339,6 +2923,51 @@ function ToolCard({ part }: { part: ChatPart }) {
   );
 }
 
+function errorMessageText(error: unknown): string {
+  if (!error) return "";
+  if (typeof error === "string") return error;
+  if (typeof error === "object") {
+    const record = error as Record<string, any>;
+    const value = record.message ?? record.error ?? record.type;
+    if (typeof value === "string") return value;
+  }
+  return "";
+}
+
+function CompactionCard({ message }: { message: ChatMessage }) {
+  const status = compactionStatus(message);
+  const reason = typeof message.reason === "string" && message.reason ? message.reason : "auto";
+  const summary = typeof message.summary === "string" ? message.summary.trim() : "";
+  const failure = status === "failed" ? errorMessageText(message.error) : "";
+  const label = status === "running" ? "Compacting context" : status === "failed" ? "Compaction failed" : "Context compacted";
+  return (
+    <div className={`chat-compaction status-${status}`}>
+      <div className="chat-compaction-head">
+        <span className="chat-compaction-badge">
+          {status === "running" && <span className="spinner" />}
+          {label}
+        </span>
+        <span className="meta-chip">{reason === "manual" ? "manual" : "auto"}</span>
+        {message.time?.created && <span className="chat-compaction-time">{timeAgo(message.time.created)}</span>}
+      </div>
+      {status === "failed" ? (
+        <div className="chat-compaction-note">{failure || "The context summary could not be generated."}</div>
+      ) : status === "running" ? (
+        <div className="chat-compaction-note">Summarising earlier messages…</div>
+      ) : summary ? (
+        <details className="chat-compaction-details">
+          <summary>Show summary</summary>
+          <div className="chat-compaction-summary">
+            <MarkdownText text={summary} />
+          </div>
+        </details>
+      ) : (
+        <div className="chat-compaction-note">No summary text was saved for this compaction.</div>
+      )}
+    </div>
+  );
+}
+
 function attachmentDataUrl(file: ChatAttachment | undefined): string | null {
   if (!file || !file.data || !file.mime) return null;
   const data = String(file.data);
@@ -2439,6 +3068,9 @@ function renderTimelineMessage(message: ChatMessage, onOpenImage?: (src: string)
         </div>
       </div>
     );
+  }
+  if (message.type === "compaction") {
+    return <CompactionCard message={message} key={message.id} />;
   }
   if (message.type === "agent-switched") {
     const agent = typeof (message as any).agent === "string" ? String((message as any).agent) : "";
