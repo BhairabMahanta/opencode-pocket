@@ -4,6 +4,9 @@ import { Shell } from "../components/Shell";
 import { EmptyState, FileTile } from "../components/FileCard";
 import { EmptyEnvelope } from "../components/Illustration";
 import { Icon } from "../components/Icon";
+import { Sheet } from "../components/Sheet";
+import { FolderBrowser } from "../components/FolderBrowser";
+import { browseRootsFrom } from "../lib/safety";
 import { baseName, kindOfName, parentDir, toPosix } from "../lib/kinds";
 import { navigate } from "../lib/router";
 import type { FsEntry } from "../lib/types";
@@ -87,6 +90,7 @@ export function BrowsePage({ dir, path }: { dir?: string; path?: string }) {
 
 function ProjectPicker() {
   const { projects, deliverables } = useApp();
+  const [browsing, setBrowsing] = useState(false);
   const directories = useMemo(() => {
     const seen = new Map<string, { directory: string; label: string; source: string }>();
     for (const project of projects) {
@@ -107,6 +111,8 @@ function ProjectPicker() {
     }
     return [...seen.values()];
   }, [projects, deliverables]);
+
+  const roots = useMemo(() => browseRootsFrom(directories.map((entry) => entry.directory)), [directories]);
 
   return (
     <Shell active="browse">
@@ -152,6 +158,24 @@ function ProjectPicker() {
           ))}
         </div>
       )}
+
+      <button type="button" className="btn btn-secondary btn-block browse-all-btn" onClick={() => setBrowsing(true)}>
+        <Icon name="folder" size={18} />
+        Browse folders on this computer
+      </button>
+
+      <Sheet open={browsing} title="Browse folders" onClose={() => setBrowsing(false)}>
+        <FolderBrowser
+          roots={roots}
+          onPick={(dir) => {
+            setBrowsing(false);
+            navigate({ name: "browse", dir, path: "" });
+          }}
+          onCancel={() => setBrowsing(false)}
+          pickLabel="Open this folder"
+          pickHint="Browse the files inside this folder on your computer."
+        />
+      </Sheet>
     </Shell>
   );
 }

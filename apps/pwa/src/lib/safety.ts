@@ -102,6 +102,7 @@ export function isSafeRoot(dir?: string | null): boolean {
     if (!rest) return false;
     for (const pattern of DENY_WIN_TOP) if (pattern.test(rest)) return false;
     if (/^users\/[^/]+\/?$/.test(rest)) return false; // home folder itself
+    if (rest.replace(/\/+$/, "") === "users") return false; // the Users folder itself, never a project
     if (/^users\/[^/]+\/appdata(\/|$)/.test(rest)) return false;
     for (const seq of DENY_PAIRS) if (hasSequence(rest.split("/"), seq)) return false;
     if (rest.split("/").some((s) => DENY_SEGMENTS.has(s))) return false;
@@ -182,4 +183,187 @@ export function safeProjectDirs(dirs: (string | undefined | null)[]): string[] {
     if (!seen.has(key)) seen.set(key, norm);
   }
   return [...seen.values()];
+}
+
+/* --------------------------------------------------------------------------
+ * Folder browser (pick any normal project folder on this computer)
+ *
+ * The New chat / Browse pickers can step through folder *names* starting at a
+ * drive (or /), so you can find a project that OpenCode has not seen yet.
+ * Only directory names are listed here — files are still read exclusively via
+ * the safe-roots guard above, and a folder can only be chosen when
+ * isSafeRoot() passes and it is not a traversal-only root/home folder.
+ * -------------------------------------------------------------------------- */
+
+/** Folder names that are never worth showing while browsing for a project. */
+const HIDDEN_BROWSE_NAMES = new Set([
+  "node_modules",
+  "__pycache__",
+  "appdata",
+  "application data",
+  "local settings",
+  "my documents",
+  "nethood",
+  "printhood",
+  "recent",
+  "sendto",
+  "start menu",
+  "templates",
+  "cookies",
+  "searches",
+  "saved games",
+  "config.msi",
+  "msocache",
+  "$windows.~bt",
+  "$windows.~ws",
+  "onedrivetemp",
+  "system volume information",
+]);
+
+/** Normalize an absolute folder path for browsing. Drive roots (D:/) and / are valid here. */
+export function normalizeBrowseDir(input?: string | null): string | null {
+  if (!input) return null;
+  let p = toPosix(String(input).trim());
+  if (!p) return null;
+  if (p.startsWith("//")) return null; // UNC / device paths
+  if (/^[a-zA-Z]:$/.test(p)) p += "/";
+  const win = /^[a-zA-Z]:\//.test(p);
+  if (!win && !p.startsWith("/")) return null;
+  if (p.includes("\0")) return null;
+
+  const out: string[] = [];
+  for (const seg of p.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") return null;
+    out.push(seg);
+  }
+  if (win) {
+    const drive = out[0]!.slice(0, 1).toUpperCase() + ":";
+    return out.length === 1 ? `${drive}/` : `${drive}/${out.slice(1).join("/")}`;
+  }
+  return `/${out.join("/")}`;
+}
+
+/** "D:/GU/fcs" → "D:/", "/home/me/x" → "/", "relative" → null. */
+export function browseRootOf(input?: string | null): string | null {
+  const p = normalizeBrowseDir(input);
+  if (!p) return null;
+  if (p === "/") return "/";
+  const match = /^([a-zA-Z]:)\//.exec(p);
+  return match ? `${match[1]!.toUpperCase()}/` : null;
+}
+
+/**
+ * Drive roots to offer in the folder picker, derived from paths Pocket already
+ * knows about. On Windows, D: is listed before C: (projects usually live off
+ * the system drive); on POSIX the single root "/" is used.
+ */
+export function browseRootsFrom(dirs: (string | undefined | null)[]): string[] {
+  const roots = new Map<string, string>();
+  let hasPosix = false;
+  for (const dir of dirs) {
+    const root = browseRootOf(dir);
+    if (!root) continue;
+    if (root === "/") hasPosix = true;
+    else roots.set(root.toLowerCase(), root);
+  }
+  if (roots.size > 0) {
+    return [...roots.values()].sort((a, b) => b.localeCompare(a));
+  }
+  return hasPosix ? ["/"] : [];
+}
+
+/** Whole drives, /, /home, C:/Users and a home folder itself: navigable, never selectable. */
+export function isBrowseTraversal(input?: string | null): boolean {
+  const p = normalizeBrowseDir(input);
+  if (!p) return false;
+  if (p === "/") return true;
+  if (/^[a-z]:\/$/i.test(p)) return true;
+  if (/^[a-z]:\/users$/i.test(p)) return true;
+  if (/^\/home$/i.test(p)) return true;
+  if (/^[a-z]:\/users\/[^/]+$/i.test(p)) return true;
+  if (/^\/home\/[^/]+$/i.test(p)) return true;
+  return false;
+}
+
+/** Paths the folder browser is allowed to list (normal projects + navigation roots). */
+export function isFolderBrowsePath(input?: string | null): boolean {
+  const p = normalizeBrowseDir(input);
+  if (!p) return false;
+  return isSafeRoot(p) || isBrowseTraversal(p);
+}
+
+/** Append one child folder name and normalize; null for traversal/relative junk. */
+export function joinBrowsePath(parent: string, name: string): string | null {
+  const p = normalizeBrowseDir(parent);
+  const clean = String(name ?? "").trim();
+  if (!p || !clean || clean === "." || clean === "..") return null;
+  if (clean.includes("/") || clean.includes("\\") || clean.includes("\0")) return null;
+  return normalizeBrowseDir(p === "/" ? `/${clean}` : `${p.replace(/\/+$/, "")}/${clean}`);
+}
+
+/** Parent folder for the Up button; null at a drive root or /. */
+export function browseParent(input?: string | null): string | null {
+  const p = normalizeBrowseDir(input);
+  if (!p) return null;
+  if (p === "/" || /^[a-z]:\/$/i.test(p)) return null;
+  const cut = p.lastIndexOf("/");
+  if (cut <= 0) return "/";
+  const parent = p.slice(0, cut);
+  return /^[a-z]:$/i.test(parent) ? `${parent.toUpperCase()}/` : parent;
+}
+
+/** Should this child folder show up in the browser under parent? */
+export function isBrowsableSubfolder(parent: string, name: string): boolean {
+  const p = normalizeBrowseDir(parent);
+  const clean = String(name ?? "").trim();
+  if (!p || !clean || clean === "." || clean === "..") return false;
+  if (clean.includes("/") || clean.includes("\\") || clean.includes("\0")) return false;
+  if (clean.startsWith(".")) return false; // dotfiles / dot-directories (.git, .pnpm-store, .ssh ...)
+  const lower = clean.toLowerCase();
+  if (HIDDEN_BROWSE_NAMES.has(lower)) return false;
+  if (DENY_WIN_TOP.some((pattern) => pattern.test(lower))) return false;
+  const child = joinBrowsePath(p, clean);
+  return child !== null && isFolderBrowsePath(child);
+}
+
+export interface BrowseCrumb {
+  label: string;
+  path: string;
+}
+
+/** Breadcrumb trail for a browsed folder. */
+export function browseCrumbs(input?: string | null): BrowseCrumb[] {
+  const p = normalizeBrowseDir(input);
+  if (!p) return [];
+  if (p === "/") return [{ label: "/", path: "/" }];
+
+  if (/^[a-z]:\//i.test(p)) {
+    const segs = p.split("/").filter(Boolean);
+    const drive = `${segs[0]!.slice(0, 1).toUpperCase()}:`;
+    const crumbs: BrowseCrumb[] = [{ label: drive, path: `${drive}/` }];
+    let current = drive;
+    for (const seg of segs.slice(1)) {
+      current += `/${seg}`;
+      crumbs.push({ label: seg, path: current });
+    }
+    return crumbs;
+  }
+
+  const crumbs: BrowseCrumb[] = [{ label: "/", path: "/" }];
+  let current = "";
+  for (const seg of p.split("/").filter(Boolean)) {
+    current += `/${seg}`;
+    crumbs.push({ label: seg, path: current });
+  }
+  return crumbs;
+}
+
+/** Display name for a folder: base name, or "D:" / "/" for roots. */
+export function folderLabel(directory?: string | null): string {
+  const p = normalizeBrowseDir(directory);
+  if (!p) return "";
+  if (p === "/") return "/";
+  if (/^[a-z]:\/$/i.test(p)) return p.slice(0, 2);
+  return p.slice(p.lastIndexOf("/") + 1);
 }

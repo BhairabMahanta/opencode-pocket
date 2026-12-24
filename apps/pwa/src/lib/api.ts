@@ -14,7 +14,7 @@ import type {
   ServerInfo,
   SessionInfo,
 } from "./types";
-import { cleanRelative, isSafeRoot } from "./safety";
+import { cleanRelative, isFolderBrowsePath, isSafeRoot, normalizeBrowseDir } from "./safety";
 
 /** Prompt OpenCode's /btw uses for one-shot side answers (same as the TUI). */
 export const BTW_PREFIX =
@@ -365,6 +365,25 @@ export class Api {
       params: { "location[directory]": directory, path: rel || undefined },
     });
     return (data?.data ?? []).map(normalizeEntry);
+  }
+
+  /**
+   * List direct subfolder names of a folder for the folder picker. This can
+   * start at a drive root or home folder so a project that OpenCode has not
+   * seen yet can be found; the picker only lets a safe project folder be
+   * chosen and never reads files from navigation-only folders.
+   */
+  async listFolders(parentDir: string, options: { signal?: AbortSignal } = {}): Promise<string[]> {
+    const dir = normalizeBrowseDir(parentDir);
+    if (!dir || !isFolderBrowsePath(dir)) throw new ApiError(403, "That folder can't be browsed.");
+    const data = await this.request<{ data?: any[] }>("/api/fs/list", {
+      params: { "location[directory]": dir },
+      signal: options.signal,
+    });
+    return (data?.data ?? [])
+      .map(normalizeEntry)
+      .filter((entry) => entry.type === "directory" && !!entry.path && !entry.path.includes("/"))
+      .map((entry) => entry.path);
   }
 
   async fsFind(directory: string, query: string, limit = 80): Promise<FsEntry[]> {

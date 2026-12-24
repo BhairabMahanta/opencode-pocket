@@ -54,13 +54,14 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 
 - 🖥️ **Multiple computers** — save your desktop, laptop and more. Tap the **Pocket ▾** header to switch instantly: each computer gets its own chats, files, notifications and offline copies (kept separate on this phone).
 - 💬 **Chat built in** — prompt your agent from Pocket: streamed Markdown replies, **photo & file attachments**, collapsible thinking, tool cards, **Allow once / Always / Reject** permission cards, follow-ups while it works, **Stop**, OpenCode slash commands (`/btw`, `/compact`, `/model`, `/new`, `/review`, custom…), Build/Plan mode switching, model picker, a live context-window meter and a **Live** button that opens the web page your agent is building.
+- 🗂️ **Chats grouped by project folder** — the Chat tab sorts conversations into collapsible folder groups with filter chips, and **New chat → Browse folders on this computer** lets you pick any normal folder on `D:` (or another drive) even if OpenCode has never opened it — plus the same folder browser in **Browse**.
 - 📤 **Upload files to your computer** — Browse any project folder and upload files straight into it from your phone (plus create new folders).
 - 📄 **Deliverables land in your pocket** — every file your agent creates or edits in a session is collected automatically (no git needed), with a `pocket_share` tool that drops tap-to-open links into the chat in any OpenCode client.
 - 👀 **Preview almost anything** — PDF, Word, Excel, images, video, audio, Markdown, HTML, code and text, inline in the app.
 - 📥 **Offline copies on your phone** — saved files preview, share and download even when your computer is off.
 - ⚡ **One-tap Share** — send files to WhatsApp, Drive, Files or any app via the Android/iOS share sheet; Download works everywhere.
 - 🔔 **Notifications** — Web Push when a prompt finishes with changed files, plus OpenCode's own push relay when available.
-- 🛡️ **Safe folders only** — never browses whole drives or system files (`C:\`, `C:\Windows\System32`, `Program Files`, `AppData`, `/`, `/etc`, `/usr`, `/home/<you>`, `~/.ssh`, `.config/opencode` are all rejected), on Windows and Linux alike.
+- 🛡️ **Safe folders only** — never reads files from whole drives or system folders (`C:\`, `C:\Windows\System32`, `Program Files`, `AppData`, `/`, `/etc`, `/usr`, `/home/<you>`, `~/.ssh`, `.config/opencode` are all rejected), on Windows and Linux alike. The folder picker can show folder *names* along the way so you can step into a project.
 - 🔒 **Local-first** — files go phone ↔ your computer only. The hosted app is a static shell with no backend, no database and no credentials.
 
 ## Good to know
@@ -88,6 +89,22 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 - **Typing** — **Enter adds a new line** and the box grows as you type; tap the send button (or **Ctrl/Cmd+Enter** on a hardware keyboard) to send.
 - **Photos & files in prompts** — tap the paperclip next to `/` to attach up to 4 items per message (or paste a screenshot/file on desktop): photos from the gallery or camera, or any file such as a PDF, document, spreadsheet, archive or source file. Large photos are resized on-device (max 1600px JPEG); other files are sent inline up to about 13 MB (share larger files via **Browse → Upload files** instead). Attachments preview above the message box with a remove button. Sent photos appear inside your chat bubble — tap to view full-screen; other files appear as a downloadable chip. Image/file-only prompts work, and attachments sent from the official app/desktop render the same way.
 
+### Chats by folder
+
+- **Grouped chat list** — the **Chat** tab groups conversations by their project folder on your computer, most recently active folder first. Folders start folded (only the top folder is open) with a chat count on each header; tap a folder header to expand or fold it.
+- **Filter chips** — the row under the search box has **All folders** plus one chip per folder (with counts). Tap a folder chip to see only that project's chats; tap it again (or **All folders**) to clear the filter.
+- **Search across folders** — search matches chat titles and folder paths. While searching (or filtered to one folder), matching groups open automatically.
+- **Only safe project chats** — sessions whose folder fails Pocket's safe-roots check (whole drives, system folders, home folder) never appear in the list or its counts.
+- The list loads the 200 most recent sessions on each 8-second refresh, so all your active project folders stay visible.
+
+### Browse folders for a new chat (or in Browse)
+
+- **New chat → Project folder → Browse folders on this computer** opens a folder picker at the drive root (e.g. `D:/`). You get **Up**, clickable breadcrumbs, and the current path; tap folders to step into them, and tap **Use this folder** when you reach a normal project folder.
+- **Any normal folder works** — even one OpenCode has never opened before (like a new `D:\random-prompts` folder). The chosen folder shows up with a **just picked** tag in the New chat list, and **Start chat** creates the OpenCode session in that folder. After the first chat it appears in the folder groups and filter chips automatically.
+- **Browse tab** has the same **Browse folders on this computer** button on its project picker, so you can also open any folder's files without starting a chat first.
+- **What you can browse vs choose** — drives (`D:/`, `C:/`), `/`, `C:/Users`, `/home` and a home folder itself are navigation-only: you can list their folders to find your way, but **Use this folder** stays disabled there. Hidden/system folders (`Windows`, `Program Files`, `AppData`, `$RECYCLE.BIN`, `System Volume Information`, `.git`, `.ssh`, `node_modules`, …) and dot-folders are hidden. Folder names come from OpenCode's `/api/fs/list`; no plugin update is needed for the folder picker.
+- **Dedicated scratch folder** — make an empty folder such as `D:\random-prompts` (no files needed) and pick it from the browser for random one-off prompts. It stays clean while its conversations are grouped separately in Chat.
+
 ### Upload files to your computer
 
 - Open **Browse → project → folder**, then tap **Upload files** (multi-select supported). Files are written straight into that folder on your computer — handy for putting reference PDFs, images, datasets or source files where the agent can read them. Existing names ask before replacing; files up to **40 MB** each; **New folder** creates a sub-folder first.
@@ -111,13 +128,13 @@ Saved files live only in the PWA's private storage on that phone (IndexedDB, per
 
 ### Safe folders
 
-OpenCode's `/api/project` can list roots like `C:\`, `C:\Windows\System32`, `/`, `/etc` or your home folder. Pocket refuses them. The safe-roots guard rejects:
+OpenCode's `/api/project` can list roots like `C:\`, `C:\Windows\System32`, `/`, `/etc` or your home folder. Pocket refuses them as projects and file roots. The folder picker may step through drive and home folder *names* to help you find a project, but those navigation-only folders can never be chosen as a project and no file contents are read from them. The safe-roots guard rejects:
 
-- **Windows:** drive roots (`C:\`, `D:\`), UNC/device paths, `Windows`, `Program Files*`, `ProgramData`, `AppData`, `System32`, `$RecycleBin`, `System Volume Information`, `C:\Users\<you>` itself, `.config\opencode` and OpenCode data.
+- **Windows:** drive roots (`C:\`, `D:\`), `C:\Users`, UNC/device paths, `Windows`, `Program Files*`, `ProgramData`, `AppData`, `System32`, `$RecycleBin`, `System Volume Information`, `C:\Users\<you>` itself, `.config\opencode` and OpenCode data.
 - **Linux:** `/`, `/etc`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/dev`, `/proc`, `/sys`, `/root`, `/snap`, `/var` (except `/var/www/<site>`), `/run` (except `/run/media/<user>/<volume>/<folder>`), bare `/opt`/`/srv`/`/tmp`, whole mounted volumes (`/mnt/<drive>`, `/media/<user>/<volume>`), WSL system folders under `/mnt/<drive>`, `/home` and `/home/<you>` themselves, `~/.config/opencode` and OpenCode data under `~/.local/share`/`~/.local/state`/`~/.cache`.
 - **Both:** credential folders (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.password-store`) and Pocket's own scratch dirs. Normal projects like `D:\projects\app`, `/home/you/code/app`, `/var/www/site`, `/opt/app` or `/srv/app` pass.
 
-All file calls (projects, listing, search, read, offline save) go through it, plus `..`/absolute-path checks — and the chat list, session view and New chat picker apply the same rule. This locks down what *Pocket* can reach; other clients with your OpenCode password remain governed by OpenCode's own permissions.
+All file calls (projects, listing, search, read, offline save) go through it, plus `..`/absolute-path checks — and the chat list, session view and New chat picker apply the same rule. The folder picker's directory-name listing (`/api/fs/list` starting at a drive/home root) is only for discovering folders and hides system/dot folders; choosing a folder still requires the safe-roots check (and never a navigation-only root/home folder). This locks down what *Pocket* can reach; other clients with your OpenCode password remain governed by OpenCode's own permissions.
 
 ### Updates
 

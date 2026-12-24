@@ -15,7 +15,8 @@ import { Shell } from "../components/Shell";
 import { EmptyState } from "../components/FileCard";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
-import { baseName, formatBytes, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
+import { FolderBrowser } from "../components/FolderBrowser";
+import { baseName, dirKey, formatBytes, formatDateTime, timeAgo, toPosix } from "../lib/kinds";
 import {
   canEmbedPreview,
   extractPreviewCandidates,
@@ -24,7 +25,7 @@ import {
   withPreviewNonce,
 } from "../lib/preview";
 import { goBack, navigate } from "../lib/router";
-import { isSafeRoot, safeProjectDirs } from "../lib/safety";
+import { browseRootsFrom, isSafeRoot, safeProjectDirs } from "../lib/safety";
 import { copyText } from "../lib/share";
 import { MAX_PROMPT_FILES, preparePromptAttachment, type ComposerAttachment } from "../lib/images";
 import type {
@@ -142,13 +143,32 @@ const CHAT_EVENTS = [
 /* Chat list                                                                  */
 /* -------------------------------------------------------------------------- */
 
+interface ChatFolderGroup {
+  key: string;
+  directory: string;
+  label: string;
+  sessions: SessionInfo[];
+  updated: number;
+}
+
+interface FolderOption {
+  key: string;
+  directory: string;
+  label: string;
+  count: number;
+  updated: number;
+}
+
 export function ChatListPage() {
   const { api, offline, projects, deliverables } = useApp();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [folderFilter, setFolderFilter] = useState<string | null>(null);
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const initializedExpanded = useRef(false);
 
   const load = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -158,7 +178,8 @@ export function ChatListPage() {
       }
       if (!options?.silent) setLoading(true);
       try {
-        const list = (await api.sessions(40)).filter(
+        // 200 recent sessions covers every project folder without paging.
+        const list = (await api.sessions(200)).filter(
           (session) => !!session.location?.directory && isSafeRoot(session.location.directory),
         );
         setSessions(list);
@@ -189,7 +210,43 @@ export function ChatListPage() {
     };
   }, [load, offline]);
 
-  const filtered = useMemo(() => {
+  const folderOptions = useMemo<FolderOption[]>(() => {
+    const map = new Map<string, FolderOption>();
+    for (const session of sessions) {
+      const dir = session.location?.directory;
+      if (!dir) continue;
+      const key = dirKey(dir);
+      const updated = session.time?.updated ?? session.time?.created ?? 0;
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        existing.updated = Math.max(existing.updated, updated);
+      } else {
+        map.set(key, {
+          key,
+          directory: dir,
+          label: projectLabel(dir) || dir,
+          count: 1,
+          updated,
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => b.updated - a.updated);
+  }, [sessions]);
+
+  // If the selected folder no longer has any sessions, fall back to All folders.
+  useEffect(() => {
+    if (folderFilter && !folderOptions.some((folder) => folder.key === folderFilter)) setFolderFilter(null);
+  }, [folderFilter, folderOptions]);
+
+  // Open the most recent project's group by default; keep the rest folded.
+  useEffect(() => {
+    if (initializedExpanded.current || folderOptions.length === 0) return;
+    initializedExpanded.current = true;
+    setExpandedFolders(new Set([folderOptions[0]!.key]));
+  }, [folderOptions]);
+
+  const searched = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return sessions;
     return sessions.filter((session) => {
@@ -198,11 +255,60 @@ export function ChatListPage() {
     });
   }, [sessions, query]);
 
+  const visibleSessions = useMemo(() => {
+    if (!folderFilter) return searched;
+    return searched.filter((session) => {
+      const dir = session.location?.directory;
+      return dir ? dirKey(dir) === folderFilter : false;
+    });
+  }, [searched, folderFilter]);
+
+  const groups = useMemo<ChatFolderGroup[]>(() => {
+    const map = new Map<string, ChatFolderGroup>();
+    for (const session of visibleSessions) {
+      const dir = session.location?.directory;
+      if (!dir) continue;
+      const key = dirKey(dir);
+      const updated = session.time?.updated ?? session.time?.created ?? 0;
+      let group = map.get(key);
+      if (!group) {
+        group = { key, directory: dir, label: projectLabel(dir) || dir, sessions: [], updated: 0 };
+        map.set(key, group);
+      }
+      group.sessions.push(session);
+      group.updated = Math.max(group.updated, updated);
+    }
+    return [...map.values()]
+      .sort((a, b) => b.updated - a.updated)
+      .map((group) => ({
+        ...group,
+        sessions: group.sessions
+          .slice()
+          .sort((a, b) => (b.time?.updated ?? b.time?.created ?? 0) - (a.time?.updated ?? a.time?.created ?? 0)),
+      }));
+  }, [visibleSessions]);
+
+  // Folders for New chat: folders with recent chats first, then OpenCode projects
+  // and folders that have delivered files.
   const directories = useMemo(() => {
-    const fromProjects = projects.map((project) => project.canonical);
-    const fromDeliverables = deliverables.map((item) => item.directory);
-    return safeProjectDirs([...fromProjects, ...fromDeliverables]);
-  }, [projects, deliverables]);
+    const ordered: (string | undefined)[] = [];
+    for (const session of sessions) ordered.push(session.location?.directory);
+    for (const project of projects) ordered.push(project.canonical);
+    for (const item of deliverables) ordered.push(item.directory);
+    return safeProjectDirs(ordered);
+  }, [sessions, projects, deliverables]);
+
+  const toggleFolder = useCallback((key: string) => {
+    setExpandedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const activeFolder = folderFilter ? folderOptions.find((folder) => folder.key === folderFilter) ?? null : null;
+  const forceExpanded = query.trim() !== "" || folderFilter !== null;
 
   return (
     <Shell active="chat">
@@ -251,10 +357,43 @@ export function ChatListPage() {
             )}
           </div>
 
+          {folderOptions.length > 0 && (
+            <div className="chip-row chat-folder-chips" role="tablist" aria-label="Filter chats by folder">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={folderFilter === null}
+                className={`chip${folderFilter === null ? " chip-active" : ""}`}
+                onClick={() => setFolderFilter(null)}
+              >
+                <span className="chip-label">All folders</span>
+                <span className="chip-count">{sessions.length}</span>
+              </button>
+              {folderOptions.map((folder) => (
+                <button
+                  key={folder.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={folderFilter === folder.key}
+                  className={`chip${folderFilter === folder.key ? " chip-active" : ""}`}
+                  onClick={() => setFolderFilter(folderFilter === folder.key ? null : folder.key)}
+                  title={folder.directory}
+                >
+                  <Icon name="folder" size={13} />
+                  <span className="chip-label">{folder.label}</span>
+                  <span className="chip-count">{folder.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="section-head">
-            <h2 className="section-title">Recent</h2>
+            <h2 className="section-title">{activeFolder ? activeFolder.label : "By folder"}</h2>
             <span className="section-rule" aria-hidden="true" />
-            <span className="section-count">{filtered.length} conversation{filtered.length === 1 ? "" : "s"}</span>
+            <span className="section-count">
+              {visibleSessions.length} chat{visibleSessions.length === 1 ? "" : "s"}
+              {groups.length > 0 ? ` · ${groups.length} folder${groups.length === 1 ? "" : "s"}` : ""}
+            </span>
           </div>
 
           {error && (
@@ -276,9 +415,9 @@ export function ChatListPage() {
                 </div>
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : visibleSessions.length === 0 ? (
             <EmptyState
-              icon="chat"
+              icon={query ? "search" : "chat"}
               title={query ? "No matches" : "No conversations yet"}
               action={
                 !query ? (
@@ -289,41 +428,89 @@ export function ChatListPage() {
                 ) : undefined
               }
             >
-              {query ? `Nothing matches “${query}”.` : "Start a conversation with your agent — it runs on your computer with the same sessions as the OpenCode app."}
+              {query
+                ? `Nothing matches “${query}”${folderFilter ? " in this folder" : ""}.`
+                : "Start a conversation with your agent — it runs on your computer with the same sessions as the OpenCode app."}
             </EmptyState>
           ) : (
-            <div className="manifest">
-              {filtered.map((session) => {
-                const busy = isBusySession(session);
-                return (
-                  <button
-                    type="button"
-                    className="row-btn chat-session-row"
-                    key={session.id}
-                    onClick={() => navigate({ name: "chatSession", id: session.id })}
-                  >
-                    <span className={`row-tile chat-tile${busy ? " busy" : ""}`}>
-                      <Icon name="chat" size={20} />
+            <div className="chat-folders">
+              {groups.map((group, index) => {
+                const open = forceExpanded || expandedFolders.has(group.key);
+                const panelId = `chat-folder-${index}`;
+                const head = (
+                  <>
+                    <span className="row-tile folder-tile small">
+                      <Icon name="folder" size={18} />
                     </span>
                     <span className="row-main">
-                      <span className="row-title">{session.title?.trim() || "Untitled chat"}</span>
-                      <span className="row-sub">
-                        {projectLabel(session.location?.directory) || "Project"}
-                        {session.model?.id ? ` · ${session.model.id}` : ""}
+                      <span className="row-title">{group.label}</span>
+                      <span className="row-sub" title={group.directory}>
+                        {group.directory}
                       </span>
                     </span>
-                    <span className="chat-session-side">
-                      {busy ? (
-                        <span className="running-tag">
-                          <span className="live-dot" />
-                          working
+                    <span className="chat-folder-side">
+                      <span className="chat-folder-count">
+                        {group.sessions.length} chat{group.sessions.length === 1 ? "" : "s"}
+                      </span>
+                      {!forceExpanded && (
+                        <span className={`chat-folder-chevron${open ? " is-open" : ""}`} aria-hidden="true">
+                          <Icon name="chevronDown" size={16} />
                         </span>
-                      ) : (
-                        <span className="meta-chip">{timeAgo(session.time?.updated ?? session.time?.created)}</span>
                       )}
-                      <Icon name="chevronRight" size={18} className="row-chevron" />
                     </span>
-                  </button>
+                  </>
+                );
+
+                return (
+                  <section className={`chat-folder${open ? " is-open" : ""}`} key={group.key}>
+                    {forceExpanded ? (
+                      <div className="chat-folder-head chat-folder-head--static">{head}</div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="chat-folder-head"
+                        onClick={() => toggleFolder(group.key)}
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                      >
+                        {head}
+                      </button>
+                    )}
+                    {open && (
+                      <div className="chat-folder-list" id={panelId}>
+                        {group.sessions.map((session) => {
+                          const busy = isBusySession(session);
+                          return (
+                            <button
+                              type="button"
+                              className="row-btn chat-session-row"
+                              key={session.id}
+                              onClick={() => navigate({ name: "chatSession", id: session.id })}
+                            >
+                              <span className={`row-tile chat-tile small${busy ? " busy" : ""}`}>
+                                <Icon name="chat" size={18} />
+                              </span>
+                              <span className="row-main">
+                                <span className="row-title">{session.title?.trim() || "Untitled chat"}</span>
+                                <span className="row-sub">{session.model?.id ? session.model.id : "OpenCode chat"}</span>
+                              </span>
+                              <span className="chat-session-side">
+                                {busy ? (
+                                  <span className="running-tag">
+                                    <span className="live-dot" />
+                                    working
+                                  </span>
+                                ) : (
+                                  <span className="meta-chip">{timeAgo(session.time?.updated ?? session.time?.created)}</span>
+                                )}
+                                <Icon name="chevronRight" size={18} className="row-chevron" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
                 );
               })}
             </div>
@@ -362,19 +549,42 @@ function NewChatSheet({
 }) {
   const { toast } = useApp();
   const [directory, setDirectory] = useState(directories[0] ?? "");
+  const [browsing, setBrowsing] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const roots = useMemo(() => browseRootsFrom(directories), [directories]);
+
+  // Each time the sheet opens, show the project list again. Keep a previously
+  // picked custom folder if it is still a safe project folder.
   useEffect(() => {
-    if (open && !directories.includes(directory)) setDirectory(directories[0] ?? "");
-  }, [open, directories, directory]);
+    if (!open) return;
+    setBrowsing(false);
+    setError(null);
+    setDirectory((prev) => (prev && isSafeRoot(prev) ? prev : directories[0] ?? ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // If the sheet opened before projects/sessions finished loading, default to
+  // the first known folder once it arrives.
+  useEffect(() => {
+    if (open && !directory && directories.length > 0) setDirectory(directories[0]!);
+  }, [open, directory, directories]);
+
+  // Include a folder just picked through the browser even though it is not in
+  // the known-projects list yet.
+  const options = useMemo(() => {
+    const known = directories.filter((dir) => isSafeRoot(dir));
+    if (directory && isSafeRoot(directory) && !known.includes(directory)) return [directory, ...known];
+    return known;
+  }, [directories, directory]);
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (busy) return;
+    if (busy || browsing) return;
     if (!directory) {
-      setError("Open a project in OpenCode first, then start a chat here.");
+      setError("Choose a project folder for this chat first.");
       return;
     }
     setBusy(true);
@@ -392,50 +602,80 @@ function NewChatSheet({
   }
 
   return (
-    <Sheet open={open} title="New chat" onClose={onClose}>
+    <Sheet open={open} title={browsing ? "Choose a folder" : "New chat"} onClose={onClose}>
       <form className="sheet-form" onSubmit={submit}>
-        <div className="field">
-          <span className="field-label">Project</span>
-          {directories.length === 0 ? (
-            <div className="field-input static muted">No safe project folders found yet</div>
-          ) : (
-            <div className="project-options" role="listbox" aria-label="Choose project">
-              {directories.map((dir) => (
-                <button
-                  type="button"
-                  key={dir}
-                  role="option"
-                  aria-selected={directory === dir}
-                  className={`project-option${directory === dir ? " active" : ""}`}
-                  onClick={() => setDirectory(dir)}
-                >
-                  <span className="project-option-name">{projectLabel(dir)}</span>
-                  <span className="project-option-path">{dir}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <label className="field">
-          <span className="field-label">First message (optional)</span>
-          <textarea
-            className="composer-input sheet-textarea"
-            rows={3}
-            placeholder="What should your agent do?"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
+        {browsing ? (
+          <FolderBrowser
+            roots={roots}
+            onPick={(dir) => {
+              setDirectory(dir);
+              setError(null);
+              setBrowsing(false);
+            }}
+            onCancel={() => setBrowsing(false)}
+            pickLabel="Use this folder"
+            pickHint="New chats in this folder run inside it on your computer."
+            busy={busy}
           />
-        </label>
-        {error && (
-          <div className="alert alert-error">
-            <Icon name="info" size={18} />
-            <span>{error}</span>
-          </div>
+        ) : (
+          <>
+            <div className="field">
+              <span className="field-label">Project folder</span>
+              {options.length === 0 ? (
+                <div className="field-input static muted">No known projects yet — browse folders on your computer to pick one.</div>
+              ) : (
+                <div className="project-options" role="listbox" aria-label="Choose project folder">
+                  {options.map((dir) => (
+                    <button
+                      type="button"
+                      key={dir}
+                      role="option"
+                      aria-selected={directory === dir}
+                      className={`project-option${directory === dir ? " active" : ""}`}
+                      onClick={() => setDirectory(dir)}
+                    >
+                      <span className="project-option-name">
+                        {projectLabel(dir) || dir}
+                        {!directories.includes(dir) && <span className="project-option-custom">just picked</span>}
+                      </span>
+                      <span className="project-option-path">{dir}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button type="button" className="browse-folders-btn" onClick={() => setBrowsing(true)}>
+                <span className="browse-folders-icon">
+                  <Icon name="folder" size={18} />
+                </span>
+                <span className="browse-folders-text">
+                  <span className="browse-folders-title">Browse folders on this computer</span>
+                  <span className="browse-folders-sub">Pick any folder on a drive, then use that folder for this chat</span>
+                </span>
+                <Icon name="chevronRight" size={16} className="row-chevron" />
+              </button>
+            </div>
+            <label className="field">
+              <span className="field-label">First message (optional)</span>
+              <textarea
+                className="composer-input sheet-textarea"
+                rows={3}
+                placeholder="What should your agent do?"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+            </label>
+            {error && (
+              <div className="alert alert-error">
+                <Icon name="info" size={18} />
+                <span>{error}</span>
+              </div>
+            )}
+            <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+              {busy ? <span className="spinner spinner-light" /> : <Icon name="arrowRight" size={18} />}
+              {busy ? "Starting…" : "Start chat"}
+            </button>
+          </>
         )}
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-          {busy ? <span className="spinner spinner-light" /> : <Icon name="arrowRight" size={18} />}
-          {busy ? "Starting…" : "Start chat"}
-        </button>
       </form>
     </Sheet>
   );
