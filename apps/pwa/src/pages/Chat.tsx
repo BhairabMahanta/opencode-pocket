@@ -165,6 +165,15 @@ function messageTime(message: ChatMessage): number {
   return typeof message.time?.created === "number" ? message.time.created : 0;
 }
 
+function formatDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
 function sortChronological(messages: ChatMessage[]): ChatMessage[] {
   return [...messages].sort((a, b) => messageTime(a) - messageTime(b));
 }
@@ -420,9 +429,10 @@ export function ChatListPage() {
   // and folders that have delivered files.
   const directories = useMemo(() => {
     const ordered: (string | undefined)[] = [];
-    for (const session of sessions) ordered.push(session.location?.directory);
+    // Canonical project paths first so case-mismatched old session paths don't win dedupe.
     for (const project of projects) ordered.push(project.canonical);
     for (const item of deliverables) ordered.push(item.directory);
+    for (const session of sessions) ordered.push(session.location?.directory);
     return safeProjectDirs(ordered);
   }, [sessions, projects, deliverables]);
 
@@ -784,8 +794,12 @@ export function ChatListPage() {
             open={newChatOpen}
             onClose={() => setNewChatOpen(false)}
             directories={directories}
-            onCreate={async (directory, text) => {
-              const session = await api.createSession(directory);
+            onCreate={async (directory, text, model) => {
+              const clean = text.replace(/\s+/g, " ").trim();
+              const title = clean ? (clean.length > 72 ? `${clean.slice(0, 69)}…` : clean) : "New chat";
+              const session = await api.createSession(directory, title, {
+                model: model?.providerID ? { id: model.id, providerID: model.providerID } : undefined,
+              });
               if (text.trim()) {
                 // Let the session page send the first prompt so errors surface there with the composer.
                 sessionStorage.setItem(`pocket:draft:${session.id}`, text);
@@ -850,14 +864,21 @@ function NewChatSheet({
   open: boolean;
   onClose: () => void;
   directories: string[];
-  onCreate: (directory: string, text: string) => Promise<void>;
+  onCreate: (directory: string, text: string, model: ModelInfo | null) => Promise<void>;
 }) {
-  const { toast } = useApp();
+  const { api, toast } = useApp();
   const [directory, setDirectory] = useState(directories[0] ?? "");
   const [browsing, setBrowsing] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [model, setModel] = useState<ModelInfo | null>(null);
+  const [modelLoading, setModelLoading] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelQuery, setModelQuery] = useState("");
+  const modelTouchedRef = useRef(false);
 
   const roots = useMemo(() => browseRootsFrom(directories), [directories]);
 
@@ -867,6 +888,10 @@ function NewChatSheet({
     if (!open) return;
     setBrowsing(false);
     setError(null);
+    setModelOpen(false);
+    setModelQuery("");
+    setModel(null);
+    modelTouchedRef.current = false;
     setDirectory((prev) => (prev && isSafeRoot(prev) ? prev : directories[0] ?? ""));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -877,6 +902,32 @@ function NewChatSheet({
     if (open && !directory && directories.length > 0) setDirectory(directories[0]!);
   }, [open, directory, directories]);
 
+  // Load the server's default model for the chosen folder (falls back to the
+  // DeepSeek Flash model when the server doesn't report a default).
+  useEffect(() => {
+    if (!open || !directory || !isSafeRoot(directory)) return;
+    let alive = true;
+    setModelLoading(true);
+    api
+      .defaultModel(directory)
+      .then(async (next) => {
+        if (next) return next;
+        const list = await api.models(directory).catch(() => [] as ModelInfo[]);
+        return list.find((item) => /deepseek.*flash/i.test(`${item.id} ${item.name ?? ""}`)) ?? list[0] ?? null;
+      })
+      .then((next) => {
+        if (!alive) return;
+        if (!modelTouchedRef.current) setModel(next);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setModelLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [api, open, directory]);
+
   // Include a folder just picked through the browser even though it is not in
   // the known-projects list yet.
   const options = useMemo(() => {
@@ -884,6 +935,31 @@ function NewChatSheet({
     if (directory && isSafeRoot(directory) && !known.includes(directory)) return [directory, ...known];
     return known;
   }, [directories, directory]);
+
+  const filteredModels = useMemo(() => {
+    const q = modelQuery.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter((item) => `${item.name ?? ""} ${item.id} ${item.providerID ?? ""}`.toLowerCase().includes(q));
+  }, [modelQuery, models]);
+
+  async function openModelPicker() {
+    setModelOpen(true);
+    setModelQuery("");
+    if (!directory || !isSafeRoot(directory)) return;
+    setModelsLoading(true);
+    try {
+      const list = await api.models(directory);
+      const merged =
+        model && !list.some((item) => item.id === model.id && item.providerID === model.providerID)
+          ? [model, ...list]
+          : list;
+      setModels(merged);
+    } catch (err: any) {
+      toast(err?.message ?? "Could not load models");
+    } finally {
+      setModelsLoading(false);
+    }
+  }
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -895,7 +971,7 @@ function NewChatSheet({
     setBusy(true);
     setError(null);
     try {
-      await onCreate(directory, text);
+      await onCreate(directory, text, model);
       setText("");
     } catch (err: any) {
       const message = err?.message ?? "Could not start a chat";
@@ -907,6 +983,7 @@ function NewChatSheet({
   }
 
   return (
+    <>
     <Sheet open={open} title={browsing ? "Choose a folder" : "New chat"} onClose={onClose}>
       <form className="sheet-form" onSubmit={submit}>
         {browsing ? (
@@ -959,6 +1036,27 @@ function NewChatSheet({
                 <Icon name="chevronRight" size={16} className="row-chevron" />
               </button>
             </div>
+            <div className="field">
+              <span className="field-label">Model</span>
+              <button type="button" className="model-pick-btn" onClick={() => void openModelPicker()}>
+                <span className="model-pick-icon">
+                  <Icon name="sliders" size={16} />
+                </span>
+                <span className="model-pick-main">
+                  <span className="model-pick-name">
+                    {modelLoading && !model
+                      ? "Loading default model…"
+                      : model
+                        ? model.name || model.id
+                        : "OpenCode default"}
+                  </span>
+                  <span className="model-pick-sub">
+                    {model ? `${model.providerID ?? ""}${model.providerID ? " · " : ""}${model.id}` : "Server default model"}
+                  </span>
+                </span>
+                <span className="meta-chip">Change</span>
+              </button>
+            </div>
             <label className="field">
               <span className="field-label">First message (optional)</span>
               <textarea
@@ -983,6 +1081,61 @@ function NewChatSheet({
         )}
       </form>
     </Sheet>
+    <Sheet open={modelOpen} title="Model for this chat" onClose={() => setModelOpen(false)}>
+      <div className="model-sheet">
+        <input
+          className="field-input model-search"
+          type="search"
+          placeholder="Search models…"
+          value={modelQuery}
+          onChange={(event) => setModelQuery(event.target.value)}
+          aria-label="Search models"
+        />
+        {modelsLoading && models.length === 0 ? (
+          <div className="aside-loading">
+            <span className="spinner" />
+            <span>Loading models…</span>
+          </div>
+        ) : (
+          <div className="model-list" role="listbox" aria-label="Models">
+            {filteredModels.map((item) => {
+              const active = model?.id === item.id && model?.providerID === item.providerID;
+              const label = item.name || item.id;
+              return (
+                <button
+                  type="button"
+                  key={`${item.providerID}/${item.id}`}
+                  role="option"
+                  aria-selected={active}
+                  className={`model-option${active ? " active" : ""}`}
+                  onClick={() => {
+                    modelTouchedRef.current = true;
+                    setModel(item);
+                    setModelOpen(false);
+                  }}
+                >
+                  <span className="model-option-top">
+                    <span className="model-option-name">{label}</span>
+                    {active ? <Icon name="check" size={16} /> : null}
+                  </span>
+                  <span className="model-option-meta">
+                    {item.providerID}
+                    {item.id !== label ? ` · ${item.id}` : ""}
+                  </span>
+                </button>
+              );
+            })}
+            {!modelsLoading && filteredModels.length === 0 && (
+              <div className="command-empty">No models match “{modelQuery}”.</div>
+            )}
+          </div>
+        )}
+        <p className="sheet-hint">
+          Used when this new chat starts — you can still switch models inside the chat later.
+        </p>
+      </div>
+    </Sheet>
+    </>
   );
 }
 
@@ -1184,6 +1337,8 @@ export function ChatSessionPage({ id }: { id: string }) {
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [forcingStop, setForcingStop] = useState(false);
+  const [busyElapsed, setBusyElapsed] = useState(0);
   const [live, setLive] = useState<Record<string, string>>({});
   const [liveNonce, setLiveNonce] = useState(0);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
@@ -1274,6 +1429,8 @@ export function ChatSessionPage({ id }: { id: string }) {
     setForking(false);
     setMovingChat(false);
     setDeletingChat(false);
+    setForcingStop(false);
+    setBusyElapsed(0);
   }, [id]);
 
   useEffect(() => {
@@ -1282,6 +1439,19 @@ export function ChatSessionPage({ id }: { id: string }) {
     } else {
       busySinceRef.current = 0;
     }
+  }, [busy]);
+
+  useEffect(() => {
+    if (!busy) {
+      setBusyElapsed(0);
+      return;
+    }
+    if (!busySinceRef.current) busySinceRef.current = Date.now();
+    const started = busySinceRef.current;
+    const update = () => setBusyElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
   }, [busy]);
 
   const refreshSessionInfo = useCallback(async () => {
@@ -2039,6 +2209,26 @@ export function ChatSessionPage({ id }: { id: string }) {
     }
   }
 
+  async function forceStopTurn() {
+    if (forcingStop) return;
+    setForcingStop(true);
+    try {
+      await api.forceStopSession(id);
+      liveRef.current = {};
+      setLive({});
+      setBusy(false);
+      busySinceRef.current = 0;
+      toast("Force-stopped this chat");
+      scheduleTimelineRefresh(250);
+      scheduleUsageRefresh(500);
+      void refreshSessionInfo();
+    } catch (err: any) {
+      toast(err?.message ?? "Could not force stop this chat");
+    } finally {
+      setForcingStop(false);
+    }
+  }
+
   async function replyPermission(request: PermissionRequest, decision: "once" | "always" | "reject") {
     setReplyingPermission(request.id);
     try {
@@ -2357,7 +2547,7 @@ export function ChatSessionPage({ id }: { id: string }) {
   const liveEntries = Object.entries(live).filter(([messageID]) => !messages.some((message) => message.id === messageID));
   const title = session?.title?.trim() || "Chat";
   const project = projectLabel(session?.location?.directory);
-  const modelLabel = session?.model?.id ? session.model.id : "";
+  const modelLabel = session?.model?.id || usageWindow?.model?.id || "";
 
   return (
     <div className="detail-page chat-page">
@@ -2370,7 +2560,7 @@ export function ChatSessionPage({ id }: { id: string }) {
           <div className="detail-name">{title}</div>
           <div className="detail-sub">
             {project || "Chat"}
-            {busy ? " · working" : ""}
+            {busy ? ` · working${busyElapsed > 0 ? ` ${formatDuration(busyElapsed)}` : ""}` : ""}
             {modelLabel ? ` · ${modelLabel}` : ""}
           </div>
         </div>
@@ -2422,6 +2612,19 @@ export function ChatSessionPage({ id }: { id: string }) {
               <Icon name="globe" size={14} />
               <span className="chip-text">Live</span>
               <span className="live-dot" aria-hidden="true" />
+            </button>
+          )}
+          {busy && (
+            <button
+              type="button"
+              className="chat-tool-chip force-stop-chip"
+              onClick={() => void forceStopTurn()}
+              disabled={forcingStop}
+              aria-label="Force stop this chat and its background jobs"
+              title="Stop the turn, cancel background jobs and drop queued messages"
+            >
+              {forcingStop ? <span className="spinner" /> : <Icon name="square" size={11} />}
+              <span className="chip-text">{forcingStop ? "Stopping…" : "Force stop"}</span>
             </button>
           )}
           <span className="chat-tools-spacer" aria-hidden="true" />
@@ -2547,7 +2750,17 @@ export function ChatSessionPage({ id }: { id: string }) {
                 {busy && liveEntries.length === 0 && (
                   <div className="chat-thinking" role="status">
                     <span className="spinner" />
-                    Working…
+                    <span>
+                      Working…{busyElapsed > 0 ? ` ${formatDuration(busyElapsed)}` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      className="chat-force-stop-btn"
+                      onClick={() => void forceStopTurn()}
+                      disabled={forcingStop}
+                    >
+                      {forcingStop ? "Stopping…" : "Force stop"}
+                    </button>
                   </div>
                 )}
                 {permissions.map((request) => (

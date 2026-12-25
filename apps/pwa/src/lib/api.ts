@@ -167,13 +167,44 @@ export class Api {
     return (data as any)?.data ?? (data as SessionInfo);
   }
 
-  async createSession(directory: string, title?: string): Promise<SessionInfo> {
+  /**
+   * Match a folder to OpenCode's canonical project path (fixes casing on Windows).
+   * Sessions created with different path casing get a separate project and stay
+   * hidden from the laptop TUI, so always prefer the project's canonical path.
+   */
+  private async canonicalDirectory(directory: string): Promise<string> {
+    const trimmed = directory.trim();
+    const key = trimmed.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    try {
+      const list = await this.projects();
+      const match = list.find((project) => project.canonical.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() === key);
+      if (match?.canonical) return match.canonical;
+    } catch {
+      // fall back to the folder the picker gave us
+    }
+    return trimmed;
+  }
+
+  async createSession(
+    directory: string,
+    title?: string,
+    options: { model?: { id: string; providerID: string; variant?: string }; agent?: string } = {},
+  ): Promise<SessionInfo> {
     if (!isSafeRoot(directory)) {
+      throw new ApiError(403, "Pocket can only start chats in a normal project folder, not a drive or system folder.");
+    }
+    const canonical = await this.canonicalDirectory(directory);
+    if (!isSafeRoot(canonical)) {
       throw new ApiError(403, "Pocket can only start chats in a normal project folder, not a drive or system folder.");
     }
     const data = await this.request<{ data: SessionInfo }>("/api/session", {
       method: "POST",
-      body: { title: title?.trim() || undefined, location: { directory } },
+      body: {
+        title: title?.trim() || undefined,
+        model: options.model,
+        agent: options.agent,
+        location: { directory: canonical },
+      },
     });
     return (data as any)?.data ?? (data as unknown as SessionInfo);
   }
@@ -215,9 +246,13 @@ export class Api {
     if (!isSafeRoot(directory)) {
       throw new ApiError(403, "Pocket can only move chats into a normal project folder.");
     }
+    const canonical = await this.canonicalDirectory(directory);
+    if (!isSafeRoot(canonical)) {
+      throw new ApiError(403, "Pocket can only move chats into a normal project folder.");
+    }
     await this.request(`/api/session/${encodeURIComponent(sessionID)}/move`, {
       method: "POST",
-      body: { directory },
+      body: { directory: canonical },
     });
   }
 
@@ -323,6 +358,18 @@ export class Api {
     return list.filter((item) => typeof item?.id === "string" && item.providerID && (!item.type || item.type === "chat"));
   }
 
+  /** The model OpenCode uses when a session has no explicit model selection. */
+  async defaultModel(directory?: string): Promise<ModelInfo | null> {
+    try {
+      const data = await this.request<{ data?: ModelInfo }>("/api/model/default", {
+        params: directory && isSafeRoot(directory) ? { "location[directory]": directory } : undefined,
+      });
+      return data?.data ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Live preview URL registered by the pocket_preview tool / RPC for a session. */
   async preview(sessionID: string): Promise<PreviewInfo> {
     const result = await this.rpc<PreviewInfo>("preview", { sessionID });
@@ -367,6 +414,57 @@ export class Api {
 
   async interrupt(sessionID: string): Promise<void> {
     await this.request(`/api/session/${encodeURIComponent(sessionID)}/interrupt`, { method: "POST" });
+  }
+
+  /** Hard stop from the phone: interrupt the turn, cancel its background jobs and drop queued inbox items. */
+  async forceStopSession(sessionID: string): Promise<void> {
+    await this.interrupt(sessionID).catch(() => {});
+    const [jobs, inbox] = await Promise.all([this.runningJobs(sessionID), this.sessionInbox(sessionID)]);
+    await Promise.allSettled([
+      ...jobs.map((job) => this.cancelBackgroundJob(job.id)),
+      ...inbox.map((item) => this.cancelInboxItem(sessionID, item.id)),
+    ]);
+    // Interrupt again after cancelling jobs so the session settles to idle if a tool was what held it.
+    await this.interrupt(sessionID).catch(() => {});
+  }
+
+  private async runningJobs(sessionID: string): Promise<Array<{ id: string; status?: string }>> {
+    try {
+      const data = await this.request<{ data?: Array<{ id?: string; status?: string }> }>("/api/experimental/job", {
+        params: { sessionID, status: "running" },
+      });
+      return (Array.isArray(data?.data) ? data.data : []).filter(
+        (job): job is { id: string; status?: string } => typeof job?.id === "string" && (!job.status || job.status === "running"),
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  private async cancelBackgroundJob(id: string): Promise<void> {
+    await this.request(`/api/experimental/job/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      params: { quiet: "true" },
+    });
+  }
+
+  private async sessionInbox(sessionID: string): Promise<Array<{ id: string }>> {
+    try {
+      const data = await this.request<{ data?: Array<{ id?: string }> }>(
+        `/api/session/${encodeURIComponent(sessionID)}/inbox`,
+      );
+      return (Array.isArray(data?.data) ? data.data : []).filter(
+        (item): item is { id: string } => typeof item?.id === "string",
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  private async cancelInboxItem(sessionID: string, inboxID: string): Promise<void> {
+    await this.request(`/api/session/${encodeURIComponent(sessionID)}/inbox/${encodeURIComponent(inboxID)}`, {
+      method: "DELETE",
+    });
   }
 
   async sessionPermissions(sessionID: string): Promise<PermissionRequest[]> {
