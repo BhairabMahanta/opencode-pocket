@@ -1,7 +1,7 @@
 {
   "name": "opencode-pocket-repo",
   "private": true,
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "OpenCode Pocket — preview and share files your agent creates, from your phone.",
   "license": "MIT",
   "workspaces": [

@@ -110,7 +110,7 @@ That's it. Ask your agent for something ("Make me an attendance sheet as a PDF")
 
 ### Upload files to your computer
 
-- Open **Browse → project → folder**, then tap **Upload files** (multi-select supported). Files are written straight into that folder on your computer — handy for putting reference PDFs, images, datasets or source files where the agent can read them. Existing names ask before replacing; files up to **40 MB** each; **New folder** creates a sub-folder first.
+- Open **Browse → project → folder**, then tap **Upload files** for any file or **Photos** to pick screenshots/gallery images (multi-select supported). You can also **paste** a screenshot/file (Ctrl/Cmd+V) or **drag and drop** files or screenshots onto the folder. Files are written straight into that folder on your computer — handy for putting reference PDFs, images, screenshots, datasets or source files where the agent can read them. Existing names ask before replacing; files up to **40 MB** each; **New folder** creates a sub-folder first.
 - Uploads use the plugin's `upload` / `mkdir` RPC (requires **plugin 0.5.0+**) and follow the same safe-roots rules as the rest of Pocket: drive roots, system folders, your home folder and `.git` are refused, and paths cannot escape the project directory.
 - After upload the folder listing refreshes immediately; the files are ordinary files on disk, so the agent and the desktop tools see them too.
 

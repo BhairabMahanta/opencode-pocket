@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { EmptyState, FileTile } from "../components/FileCard";
@@ -190,7 +190,9 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
   const [searching, setSearching] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   async function uploadFiles(files: File[]) {
     if (files.length === 0) return;
@@ -240,6 +242,54 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
       }
       if (firstError) toast(firstError + (skipped > 0 ? ` (${skipped} skipped)` : ""));
     }
+  }
+
+  const uploadFilesRef = useRef(uploadFiles);
+  uploadFilesRef.current = uploadFiles;
+
+  // Paste a clipboard screenshot or file while a folder is open to upload it here.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      const pasted = Array.from(event.clipboardData?.files ?? []);
+      if (pasted.length === 0) return;
+      event.preventDefault();
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[-:]/g, "")
+        .replace(/\..*$/, "")
+        .replace("T", "-");
+      const named = pasted.map((file, index) => {
+        const raw = (file.name || "").trim().toLowerCase();
+        if (raw && raw !== "image.png" && raw !== "image.jpg" && raw !== "image.jpeg" && raw !== "blob") return file;
+        const type = file.type || "image/png";
+        const ext = type.startsWith("image/")
+          ? type.slice("image/".length).replace("jpeg", "jpg").split("+")[0] || "png"
+          : "bin";
+        return new File([file], `screenshot-${stamp}${index > 0 ? `-${index + 1}` : ""}.${ext}`, { type });
+      });
+      void uploadFilesRef.current(named);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  function onFolderDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer?.types?.includes("Files")) return;
+    event.preventDefault();
+    setDragActive(true);
+  }
+
+  function onFolderDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragActive(false);
+  }
+
+  function onFolderDrop(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    setDragActive(false);
+    void uploadFiles(Array.from(event.dataTransfer.files));
   }
 
   async function createFolder() {
@@ -338,6 +388,18 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
 
   return (
     <Shell active="browse">
+      <div
+        className={`browse-drop${dragActive ? " is-over" : ""}`}
+        onDragOver={onFolderDragOver}
+        onDragLeave={onFolderDragLeave}
+        onDrop={onFolderDrop}
+      >
+        {dragActive && (
+          <div className="browse-drop-hint">
+            <Icon name="paperclip" size={16} />
+            Drop files or screenshots to upload them here
+          </div>
+        )}
       <div className="browse-top">
         <button type="button" className="project-bar" onClick={() => navigate({ name: "browse" })}>
           <span className="row-tile folder-tile small">
@@ -405,6 +467,20 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
               if (files.length > 0) void uploadFiles(files);
             }}
           />
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="composer-file"
+            tabIndex={-1}
+            aria-label="Upload photos or screenshots to this folder"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (files.length > 0) void uploadFiles(files);
+            }}
+          />
           <button
             type="button"
             className="btn btn-secondary btn-small"
@@ -414,12 +490,23 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
             {uploading ? <span className="spinner" /> : <Icon name="plus" size={15} />}
             {uploading || "Upload files"}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={!!uploading || offline || loading}
+            onClick={() => photoInputRef.current?.click()}
+          >
+            <Icon name="image" size={15} />
+            Photos
+          </button>
           <button type="button" className="btn btn-ghost btn-small" disabled={!!uploading || offline || loading} onClick={() => void createFolder()}>
             <Icon name="folder" size={15} />
             New folder
           </button>
           <span className="browse-upload-note">
-            {offline ? "Offline — reconnect to upload" : `Uploads go to this folder on your computer · up to 40 MB each`}
+            {offline
+              ? "Offline — reconnect to upload"
+              : `Uploads go to this folder on your computer · files, photos or screenshots up to 40 MB each · paste or drop too`}
           </span>
         </div>
       </div>
@@ -470,6 +557,7 @@ function FolderView({ dir, path }: { dir: string; path: string }) {
           ))}
         </div>
       )}
+      </div>
     </Shell>
   );
 }
