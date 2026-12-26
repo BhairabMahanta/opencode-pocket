@@ -53,6 +53,13 @@ function isBusySession(session: SessionInfo | null | undefined): boolean {
   return time.idle === undefined || time.busy > time.idle;
 }
 
+/** Server timestamp for when the current busy turn started, so the timer survives reopening the chat/app. */
+function busyStartFromSession(session: SessionInfo | null | undefined): number {
+  if (!isBusySession(session)) return 0;
+  const busy = session?.time?.busy;
+  return typeof busy === "number" && busy > 0 ? busy : 0;
+}
+
 function formatTokens(value: number | undefined | null): string {
   if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "0";
   if (value >= 1_000_000) {
@@ -1240,7 +1247,7 @@ function ForkChatSheet({
               {mode === "move"
                 ? "Moves this chat into another project folder and keeps its full history. Pick a different folder below — files on disk are not moved."
                 : mode === "compaction"
-                  ? "New chat starts with the latest compaction summary + messages after it; older history stays hidden."
+                  ? "New chat starts with the latest compaction summary + messages after it; older history stays hidden. OpenCode copies old compactions into the session log, but only the latest summary + active messages count toward model context tokens."
                   : "Copies this chat's full history into a new chat."}
             </p>
             <div className="field">
@@ -1447,8 +1454,10 @@ export function ChatSessionPage({ id }: { id: string }) {
       return;
     }
     if (!busySinceRef.current) busySinceRef.current = Date.now();
-    const started = busySinceRef.current;
-    const update = () => setBusyElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    const update = () =>
+      setBusyElapsed(
+        busySinceRef.current ? Math.max(0, Math.floor((Date.now() - busySinceRef.current) / 1000)) : 0,
+      );
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
@@ -1460,6 +1469,8 @@ export function ChatSessionPage({ id }: { id: string }) {
       const info = await api.session(id);
       if (!mountedRef.current) return;
       setSession(info);
+      const serverStart = busyStartFromSession(info);
+      if (serverStart) busySinceRef.current = serverStart;
       // If the server already finished the turn while our event stream was asleep, stop showing "working".
       if (!isBusySession(info) && busySinceRef.current && Date.now() - busySinceRef.current > 3500) {
         setBusy(false);
@@ -1795,7 +1806,9 @@ export function ChatSessionPage({ id }: { id: string }) {
         setCompactions(sortChronological(compactionPage.data));
         setOlderCursorValue(page.cursor?.next ?? null);
         setPermissions(pending);
-        setBusy(isBusySession(info));
+        const sessionBusy = isBusySession(info);
+        busySinceRef.current = busyStartFromSession(info) || (sessionBusy ? Date.now() : 0);
+        setBusy(sessionBusy);
         void api
           .contextUsage(id)
           .then((next) => {
@@ -1898,8 +1911,9 @@ export function ChatSessionPage({ id }: { id: string }) {
                 scheduleTimelineRefresh(220);
                 break;
               case "session.execution.started":
-                setBusy(true);
+                addBusy(true);
                 scheduleTimelineRefresh(120);
+                void refreshSessionInfo();
                 break;
               case "session.execution.succeeded":
               case "session.execution.failed":
@@ -1979,6 +1993,7 @@ export function ChatSessionPage({ id }: { id: string }) {
 
     const addBusy = (value: boolean) => {
       if (!mountedRef.current) return;
+      if (value && !busySinceRef.current) busySinceRef.current = Date.now();
       setBusy((prev) => (prev === value ? prev : value));
     };
 
@@ -2022,6 +2037,8 @@ export function ChatSessionPage({ id }: { id: string }) {
         if (!info || cancelled || !mountedRef.current) return;
         setSession((prev) => (prev ? { ...prev, ...info } : info));
         const serverBusy = isBusySession(info);
+        const serverStart = busyStartFromSession(info);
+        if (serverStart) busySinceRef.current = serverStart;
         if (!serverBusy && busySinceRef.current && Date.now() - busySinceRef.current > 3500) {
           setBusy(false);
           busySinceRef.current = 0;
@@ -2495,6 +2512,7 @@ export function ChatSessionPage({ id }: { id: string }) {
     const loadedCount = knownCompactions.filter((message) => compactionStatus(message) === "completed").length;
     return Math.max(loadedCount, usage?.compactionCount ?? 0);
   }, [knownCompactions, usage]);
+  const olderCompactionCount = Math.max(0, completedCompactionCount - 1);
   const hasOlder = !!olderCursor;
   const canShowEarlierHistory = !!compactionBoundary && (hasOlder || hiddenBeforeBoundary);
   const forkDirectories = useMemo(
@@ -2693,8 +2711,8 @@ export function ChatSessionPage({ id }: { id: string }) {
                       <button type="button" className="chat-history-btn" onClick={expandEarlierHistory}>
                         <Icon name="chevronDown" size={14} />
                         Show earlier history
-                        {completedCompactionCount > 0
-                          ? ` · ${completedCompactionCount} compaction${completedCompactionCount === 1 ? "" : "s"}`
+                        {olderCompactionCount > 0
+                          ? ` · ${olderCompactionCount} older compaction${olderCompactionCount === 1 ? "" : "s"}`
                           : ""}
                       </button>
                     )}
@@ -3032,13 +3050,15 @@ export function ChatSessionPage({ id }: { id: string }) {
               )}
               {typeof usage?.compactionCount === "number" && (
                 <div>
-                  <span>Compactions</span>
+                  <span>Compaction history</span>
                   <span>{usage.compactionCount}</span>
                 </div>
               )}
             </div>
             <p className="sheet-hint">
-              Live estimate reported by the OpenCode server for this chat. OpenCode compacts automatically near the limit.
+              Live estimate reported by the OpenCode server for this chat. Compaction history counts past summaries — only the
+              latest summary + active messages count toward the current context tokens. OpenCode compacts automatically near
+              the limit.
             </p>
           </div>
         ) : (
