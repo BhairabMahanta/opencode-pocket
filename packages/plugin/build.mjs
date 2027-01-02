@@ -16,7 +16,7 @@ await build({
   target: "node20",
   sourcemap: false,
   minify: false,
-  external: ["@opencode/plugin", "@opencode/plugin/*", "effect", "effect/*"],
+  external: ["@opencode/plugin", "@opencode/plugin/*", "@opentunnel/client", "effect", "effect/*"],
   banner: {
     js: `// opencode-pocket v${pkg.version}`,
   },

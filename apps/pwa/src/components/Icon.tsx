@@ -66,6 +66,14 @@ const paths: Record<string, ReactNode> = {
       <path d="M5.5 20.5v-4h4" />
     </>
   ),
+  qr: (
+    <>
+      <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2" />
+      <path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM20 14v1.5M14 20h1.5" />
+    </>
+  ),
   bell: (
     <>
       <path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4.2 1.6 5.4 1.8 5.6H4.7c.2-.2 1.8-1.4 1.8-5.6z" />

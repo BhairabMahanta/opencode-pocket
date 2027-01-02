@@ -3,14 +3,16 @@ import { useApp } from "../state";
 import { Shell } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
+import { QrScanner } from "../components/QrScanner";
 import { useUpdateState } from "../components/UpdateBanner";
 import { applyAppUpdate, checkForUpdate } from "../lib/updates";
 import { Api, normalizeServerUrl, type Connection } from "../lib/api";
 import { disablePush, enablePush, getPushStatus, type PushStatus } from "../lib/push";
 import { formatBytes, hostOf } from "../lib/kinds";
 import { deviceDisplayName, type DeviceProfile, type ThemeChoice } from "../lib/connection";
+import { parsePairLink } from "../lib/pairing";
 import { clearSaved } from "../lib/offline";
-import { navigate } from "../lib/router";
+import { navigate, useRoute } from "../lib/router";
 
 export const REPO_URL = "https://github.com/BhairabMahanta/opencode-pocket";
 
@@ -52,10 +54,72 @@ export function SettingsPage() {
   const [editPassword, setEditPassword] = useState(connection.password);
   const [editError, setEditError] = useState<string | null>(null);
   const [editBusy, setEditBusy] = useState(false);
+  const [reconnectOpen, setReconnectOpen] = useState(false);
+  const [reconnectLink, setReconnectLink] = useState("");
+  const [reconnectError, setReconnectError] = useState<string | null>(null);
+  const [reconnectBusy, setReconnectBusy] = useState(false);
+  const [scannerOn, setScannerOn] = useState(false);
+  const [scannerKey, setScannerKey] = useState(0);
   const [standalone] = useState(() => window.matchMedia?.("(display-mode: standalone)").matches ?? false);
   const updateState = useUpdateState();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const appVersion = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.2.1";
+  const route = useRoute();
+
+  function openReconnectSheet() {
+    setReconnectOpen(true);
+    setReconnectLink("");
+    setReconnectError(null);
+    setReconnectBusy(false);
+    setScannerKey((value) => value + 1);
+    setScannerOn(true);
+  }
+
+  function closeReconnectSheet() {
+    setReconnectOpen(false);
+    setScannerOn(false);
+    setReconnectError(null);
+    setReconnectBusy(false);
+  }
+
+  useEffect(() => {
+    if (route.name === "settings" && route.reconnect) {
+      openReconnectSheet();
+      navigate({ name: "settings" }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route]);
+
+  async function applyPairLink(raw: string) {
+    if (reconnectBusy) return;
+    setScannerOn(false);
+    setReconnectError(null);
+    const parsed = parsePairLink(raw);
+    if (!parsed) {
+      setReconnectError("That isn't a Pocket pairing link/QR. Run `npx opencode-pocket pair` on your computer and scan the QR it prints.");
+      return;
+    }
+    setReconnectBusy(true);
+    try {
+      const probe = new Api({ url: parsed.url, password: parsed.password });
+      const info = await probe.info();
+      await probe.rpc("info", {});
+      const hostname =
+        typeof info?.hostname === "string" && info.hostname.trim() ? info.hostname.trim() : parsed.hostname;
+      updateConnection({ url: parsed.url, password: parsed.password, hostname });
+      setReconnectOpen(false);
+      setReconnectLink("");
+      toast("Connection updated");
+    } catch (error: any) {
+      setReconnectError(
+        error?.status === 401
+          ? "The server rejected this password, or it changed again — scan the latest pairing QR."
+          : error?.message ?? "Could not reach that server.",
+      );
+    } finally {
+      setReconnectBusy(false);
+    }
+  }
 
   async function onCheckUpdates() {
     if (checkingUpdate) return;
@@ -144,11 +208,17 @@ export function SettingsPage() {
       return;
     }
     setEditBusy(true);
-    const candidate: Connection = { url: normalized, password: editPassword, label: editName.trim() };
     try {
-      const probe = new Api(candidate);
-      await probe.info();
+      const probe = new Api({ url: normalized, password: editPassword });
+      const info = await probe.info();
       await probe.rpc("info", {});
+      const hostname = typeof info?.hostname === "string" && info.hostname.trim() ? info.hostname.trim() : undefined;
+      const candidate: Connection = {
+        url: normalized,
+        password: editPassword,
+        label: editName.trim(),
+        hostname,
+      };
       updateConnection(candidate);
       setEditOpen(false);
       toast("Connection updated");
@@ -278,6 +348,10 @@ export function SettingsPage() {
             <span className={`badge ${offline ? "" : "badge-ok"}`}>{offline ? "Offline" : "Connected"}</span>
           </div>
           <div className="panel-actions">
+            <button type="button" className="btn btn-primary btn-small" onClick={openReconnectSheet}>
+              <Icon name="qr" size={16} />
+              Reconnect
+            </button>
             <button
               type="button"
               className="btn btn-secondary btn-small"
@@ -546,6 +620,73 @@ export function SettingsPage() {
       </section>
 
       <div className="settings-foot">Files stay on your computer. Pocket only relays them over your own server.</div>
+
+      <Sheet open={reconnectOpen} title="Reconnect" onClose={closeReconnectSheet}>
+        <div className="reconnect-form">
+          <p className="panel-note">
+            Scan the QR code from <code>npx opencode-pocket pair</code> (or <code>node scripts/pair-qr.mjs</code>) on your
+            computer, or paste its pairing link. This updates this computer's URL and password in place — your name, offline
+            copies and chat/file data stay attached.
+          </p>
+          {scannerOn ? (
+            <QrScanner key={scannerKey} onResult={(text) => void applyPairLink(text)} />
+          ) : (
+            <div className="qr-scanner-placeholder">
+              <Icon name="qr" size={32} />
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                onClick={() => {
+                  setReconnectError(null);
+                  setScannerKey((value) => value + 1);
+                  setScannerOn(true);
+                }}
+                disabled={reconnectBusy}
+              >
+                <Icon name="qr" size={16} />
+                {reconnectError ? "Scan again" : "Start camera"}
+              </button>
+            </div>
+          )}
+          {reconnectBusy && (
+            <div className="saving-line" role="status">
+              <span className="spinner" />
+              <span>Checking the new connection…</span>
+            </div>
+          )}
+          {reconnectError && (
+            <div className="alert alert-error">
+              <Icon name="info" size={18} />
+              <span>{reconnectError}</span>
+            </div>
+          )}
+          <label className="field">
+            <span className="field-label">Or paste the pairing link</span>
+            <div className="field-input">
+              <Icon name="globe" size={18} />
+              <input
+                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="https://…/#/connect?url=…&password=…"
+                value={reconnectLink}
+                onChange={(event) => setReconnectLink(event.target.value)}
+              />
+            </div>
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={reconnectBusy || !reconnectLink.trim()}
+            onClick={() => void applyPairLink(reconnectLink)}
+          >
+            {reconnectBusy ? <span className="spinner spinner-light" /> : <Icon name="check" size={18} />}
+            Update connection
+          </button>
+        </div>
+      </Sheet>
 
       <Sheet open={editOpen} title="Edit connection" onClose={() => setEditOpen(false)}>
         <form className="sheet-form" onSubmit={onSaveConnection}>

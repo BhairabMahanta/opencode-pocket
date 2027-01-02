@@ -23,7 +23,7 @@ import {
 } from "./util.js";
 import type { ChangeRecord, Deliverable, PocketOptions, PocketState } from "./types.js";
 
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 
 const POCKET_INSTRUCTIONS =
   "OpenCode Pocket is installed for this workspace. When you create or update a deliverable the user may want on their phone " +

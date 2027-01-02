@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// opencode-pocket pair v0.5.1
+// opencode-pocket pair v0.5.2
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -1114,8 +1114,9 @@ if (process.argv.includes("--help") || process.argv.includes("-h")) {
     --server <url>    Server URL to put in the QR (default: public URL from /api/info)
     --remote          Prefer the public tunnel URL, enabling remote access if needed
                       (runs "opencode pair --remote --yes" when no tunnel is active)
-    --local <url>     Local OpenCode service URL (default: http://127.0.0.1:28894)
-    --password <pw>   Overrides the password read from ~/.config/opencode/service.json
+    --local <url>     Local OpenCode service URL (default: current service URL from
+                      OpenCode's state file, else 127.0.0.1:49374 Linux / :28894 Windows)
+    --password <pw>   Overrides the password read from OpenCode's service files
     -h, --help        Show this help
 
   Your phone must use an HTTPS tunnel URL (https://<route>.<tunnel>.opentunnel.xyz).
@@ -1133,8 +1134,10 @@ function arg(name, fallback) {
 var DEFAULT_PWA = "https://bhairabmahanta.github.io/opencode-pocket/";
 var pwaRaw = arg("pwa", process.env.POCKET_PWA_URL || DEFAULT_PWA);
 var pwaUrl = pwaRaw.endsWith("/") ? pwaRaw : `${pwaRaw}/`;
-var local = arg("local", process.env.POCKET_LOCAL_URL || "http://127.0.0.1:28894");
+var DEFAULT_LOCAL = `http://127.0.0.1:${process.platform === "win32" ? 28894 : 49374}`;
+var localOverride = arg("local", process.env.POCKET_LOCAL_URL || "");
 var preferRemote = process.argv.includes("--remote");
+var opencodeCommand = process.env.POCKET_OPENCODE_BIN || "opencode";
 var serverUrl = arg("server", process.env.POCKET_SERVER_URL || "");
 var explicitServer = !!serverUrl;
 var password = arg("password", process.env.POCKET_PASSWORD || "");
@@ -1161,32 +1164,109 @@ function pickServerUrl(info, preferRemoteUrl) {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-function enableRemote() {
-  try {
-    const result = spawnSync("opencode", ["pair", "--remote", "--yes"], {
-      encoding: "utf8",
-      shell: process.platform === "win32",
-      timeout: 6e4
-    });
-    return result.status === 0;
-  } catch {
-    return false;
-  }
+function stripAnsi(value) {
+  return String(value ?? "").replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "");
 }
-if (!password) {
-  const candidates = [
-    process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode", "service.json") : "",
-    path.join(os.homedir(), ".config", "opencode", "service.json"),
-    process.env.APPDATA ? path.join(process.env.APPDATA, "opencode", "service.json") : ""
+function tunnelUrlFromText(text) {
+  for (const match of String(text ?? "").matchAll(/https:\/\/[^\s"'<>]+/gi)) {
+    try {
+      const url = new URL(match[0]);
+      if (url.hostname.toLowerCase().endsWith(".opentunnel.xyz")) return url.origin;
+    } catch {
+    }
+  }
+  return "";
+}
+function readServiceRecords() {
+  const configDirs = [
+    process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode") : "",
+    path.join(os.homedir(), ".config", "opencode"),
+    process.env.APPDATA ? path.join(process.env.APPDATA, "opencode") : ""
   ].filter(Boolean);
-  for (const file of candidates) {
+  const stateDirs = [
+    process.env.XDG_STATE_HOME ? path.join(process.env.XDG_STATE_HOME, "opencode") : "",
+    path.join(os.homedir(), ".local", "state", "opencode"),
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "opencode", "state") : "",
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "opencode") : ""
+  ].filter(Boolean);
+  const files = [...new Set([...configDirs, ...stateDirs].map((dir) => path.join(dir, "service.json")))];
+  const records = [];
+  for (const file of files) {
     try {
       const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (parsed?.password) {
-        password = parsed.password;
-        break;
-      }
+      if (parsed && typeof parsed === "object") records.push(parsed);
     } catch {
+    }
+  }
+  return records;
+}
+function pickLocalUrl(records) {
+  for (const record of records) {
+    if (typeof record?.url === "string" && /^https?:\/\//i.test(record.url) && isLoopback(record.url)) {
+      return record.url.replace(/\/+$/, "");
+    }
+  }
+  return "";
+}
+function enableRemote() {
+  try {
+    const args = ["pair", "--remote", "--yes"];
+    const options = {
+      encoding: "utf8",
+      timeout: 18e4,
+      windowsHide: true,
+      maxBuffer: 4 * 1024 * 1024,
+      input: ""
+    };
+    let result;
+    if (process.platform === "win32") {
+      const quote = (value) => /[\s"&<>|^]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+      const line = [opencodeCommand, ...args].map(quote).join(" ");
+      result = spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `"${line}"`], {
+        ...options,
+        windowsVerbatimArguments: true
+      });
+    } else {
+      result = spawnSync(opencodeCommand, args, options);
+    }
+    const output = stripAnsi(`${result.stdout || ""}
+${result.stderr || ""}`).trim();
+    if (result.error) {
+      if (result.error.code === "ENOENT") {
+        return {
+          ok: false,
+          output,
+          reason: `Could not find the \`${opencodeCommand}\` command in PATH (set POCKET_OPENCODE_BIN to the opencode binary or pass --server <https-url>).`
+        };
+      }
+      if (result.error.code === "ETIMEDOUT") {
+        return {
+          ok: false,
+          output,
+          reason: `\`${opencodeCommand} pair --remote --yes\` timed out after 180s while setting up OpenTunnel.`
+        };
+      }
+      return { ok: false, output, reason: `Could not run \`${opencodeCommand} pair --remote --yes\`: ${result.error.message}` };
+    }
+    if (result.status !== 0) {
+      const tail = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(-3).join(" | ");
+      return {
+        ok: false,
+        output,
+        reason: `\`${opencodeCommand} pair --remote --yes\` exited with code ${result.status ?? result.signal ?? "unknown"}${tail ? `: ${tail}` : ""}.`
+      };
+    }
+    return { ok: true, output, reason: "" };
+  } catch (error) {
+    return { ok: false, output: "", reason: `Could not run \`${opencodeCommand} pair --remote --yes\`: ${error?.message || String(error)}` };
+  }
+}
+var serviceRecords = readServiceRecords();
+if (!password) {
+  for (const record of serviceRecords) {
+    if (typeof record?.password === "string" && record.password) {
+      password = record.password;
+      break;
     }
   }
 }
@@ -1197,9 +1277,13 @@ if (!password) {
   console.error("Tip: run this on the computer where OpenCode is installed \u2014 `npx opencode-pocket pair`.");
   process.exit(1);
 }
+var local = localOverride || pickLocalUrl(serviceRecords) || DEFAULT_LOCAL;
 var auth = "Basic " + Buffer.from(`opencode:${password}`).toString("base64");
 async function fetchInfo() {
-  const response = await fetch(`${local}/api/info`, { headers: { Authorization: auth } });
+  const response = await fetch(`${local}/api/info`, {
+    headers: { Authorization: auth },
+    signal: AbortSignal.timeout(8e3)
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}${response.status === 401 ? " (password rejected)" : ""}`);
   return await response.json();
 }
@@ -1210,13 +1294,37 @@ if (!serverUrl) {
   } catch (error) {
     infoError = error?.message || String(error);
   }
+  let remoteStatus = "";
+  let remoteOutput = "";
   if (preferRemote && !infoError && !isPublicHttps(serverUrl)) {
-    if (enableRemote()) {
-      for (let attempt = 0; attempt < 12 && !isPublicHttps(serverUrl); attempt++) {
-        await sleep(1e3);
+    console.error("  Enabling OpenCode remote access (opencode pair --remote --yes) \u2014 this can take a minute\u2026");
+    const enabled = enableRemote();
+    remoteOutput = enabled.output;
+    if (!enabled.ok) {
+      remoteStatus = enabled.reason;
+      await sleep(1e3);
+      try {
+        if (!localOverride) local = pickLocalUrl(readServiceRecords()) || local;
+        serverUrl = pickServerUrl(await fetchInfo(), true);
+      } catch {
+      }
+    } else {
+      const deadline = Date.now() + 3e4;
+      while (Date.now() < deadline && !isPublicHttps(serverUrl)) {
+        await sleep(750);
         try {
+          if (!localOverride) local = pickLocalUrl(readServiceRecords()) || local;
           serverUrl = pickServerUrl(await fetchInfo(), true);
         } catch {
+        }
+      }
+      if (!isPublicHttps(serverUrl)) {
+        const fromOutput = tunnelUrlFromText(enabled.output);
+        if (fromOutput) {
+          serverUrl = fromOutput;
+          remoteStatus = "the server did not report the tunnel URL in /api/info yet \u2014 using the OpenTunnel address printed by `opencode pair`";
+        } else {
+          remoteStatus = "`opencode pair --remote --yes` finished, but no HTTPS OpenTunnel URL appeared in /api/info within 30s";
         }
       }
     }
@@ -1224,9 +1332,29 @@ if (!serverUrl) {
   if (!serverUrl && infoError) {
     console.error(`Could not reach the OpenCode service at ${local}: ${infoError}`);
     console.error("Make sure OpenCode is running on this computer (`opencode service status`), then try again.");
+    if (!localOverride) console.error("You can also pass the right address with --local <url> (find it with `opencode service status`).");
     process.exit(1);
   }
   if (!serverUrl) serverUrl = local;
+  if (preferRemote && isLoopback(serverUrl)) {
+    console.error("");
+    console.error(`  Only a local server URL is available: ${serverUrl}`);
+    console.error("  A phone cannot reach 127.0.0.1/localhost \u2014 on the phone that is the phone itself.");
+    console.error("");
+    console.error(`  Could not enable OpenCode remote access: ${remoteStatus || "OpenCode did not report a public HTTPS URL."}`);
+    const excerpt = remoteOutput.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(-6);
+    if (excerpt.length > 0) {
+      console.error("  Output from `opencode pair --remote --yes`:");
+      for (const line of excerpt) console.error(`    ${line}`);
+    }
+    console.error("");
+    console.error("  Check that this computer can reach https://opentunnel.xyz, then try:");
+    console.error("    opencode pair --remote --yes");
+    console.error("    npx opencode-pocket pair --remote");
+    console.error("  Or pass an existing tunnel URL: npx opencode-pocket pair --server https://<route>.<tunnel>.opentunnel.xyz");
+    console.error("");
+    process.exit(1);
+  }
 }
 if (!explicitServer && isLoopback(serverUrl)) {
   console.error("");

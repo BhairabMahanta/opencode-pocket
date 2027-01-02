@@ -14,6 +14,8 @@ export interface DeviceProfile {
   label?: string;
   url: string;
   password: string;
+  /** Server machine hostname from /api/info, used to recognize the same computer across URL/password changes. */
+  hostname?: string;
   addedAt: number;
   lastUsedAt: number;
 }
@@ -38,7 +40,12 @@ export function deviceDisplayName(device: Pick<DeviceProfile, "label" | "url">):
 }
 
 export function deviceToConnection(device: DeviceProfile): Connection {
-  return { url: device.url, password: device.password, label: device.label?.trim() || undefined };
+  return {
+    url: device.url,
+    password: device.password,
+    label: device.label?.trim() || undefined,
+    hostname: device.hostname?.trim() || undefined,
+  };
 }
 
 /** Per-device cache key for the pocket plugin info shown offline. The original device keeps the legacy key. */
@@ -63,6 +70,8 @@ function normalizeStoredDevice(raw: unknown): DeviceProfile | null {
       label: typeof value.label === "string" && value.label.trim() ? value.label.trim() : undefined,
       url,
       password: value.password,
+      hostname:
+        typeof value.hostname === "string" && value.hostname.trim() ? value.hostname.trim() : undefined,
       addedAt: typeof value.addedAt === "number" ? value.addedAt : now,
       lastUsedAt: typeof value.lastUsedAt === "number" ? value.lastUsedAt : now,
     };
@@ -131,24 +140,66 @@ export function saveDeviceStore(store: DeviceStore): void {
   else clearConnection();
 }
 
-/** Add a computer, or update its password/name when the URL already exists. */
+/** Find the existing saved computer for a server hostname (also matches legacy auto-labels). */
+function findDeviceIndexByHostname(devices: DeviceProfile[], hostname: string, activeId: string | null): number {
+  const wanted = hostname.trim().toLowerCase();
+  if (!wanted) return -1;
+  const matches = devices
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      const host = (item.hostname ?? "").trim().toLowerCase();
+      if (host) return host === wanted;
+      // Older profiles didn't store hostname; a fresh pairing used the server hostname as the default label.
+      return (item.label ?? "").trim().toLowerCase() === wanted;
+    });
+  if (matches.length === 0) return -1;
+  const active = matches.find(({ item }) => item.id === activeId);
+  if (active) return active.index;
+  matches.sort((a, b) => b.item.lastUsedAt - a.item.lastUsedAt);
+  return matches[0]!.index;
+}
+
+/** Add a computer, or update it in place when the URL or server hostname already exists. */
 export function upsertDevice(
   store: DeviceStore,
-  input: { url: string; password: string; label?: string },
-  options: { makeActive?: boolean } = {},
+  input: { url: string; password: string; label?: string; hostname?: string },
+  options: { makeActive?: boolean; preferExisting?: boolean } = {},
 ): { store: DeviceStore; device: DeviceProfile } {
   const normalized = normalizeServerUrl(input.url);
   const now = Date.now();
   const devices = [...store.devices];
   const cleanLabel = typeof input.label === "string" && input.label.trim() ? input.label.trim() : undefined;
-  const index = devices.findIndex((item) => item.url === normalized);
+  const cleanHostname =
+    typeof input.hostname === "string" && input.hostname.trim() ? input.hostname.trim() : undefined;
+  let index = devices.findIndex((item) => item.url === normalized);
+  let matchedByHostname = false;
+  if (index < 0 && cleanHostname) {
+    index = findDeviceIndexByHostname(devices, cleanHostname, store.activeId);
+    matchedByHostname = index >= 0;
+  }
+  if (index < 0 && options.preferExisting) {
+    // A pairing link/QR should refresh the active saved computer even if its
+    // tunnel URL and hostname changed and the profile had no hostname stored.
+    const activeIndex = devices.findIndex((item) => item.id === store.activeId);
+    if (activeIndex >= 0) {
+      index = activeIndex;
+      matchedByHostname = true;
+    }
+  }
   let device: DeviceProfile;
   if (index >= 0) {
     const existing = devices[index]!;
+    // Pair links send the machine hostname as a default label; don't overwrite a
+    // friendly name the user already chose for this computer.
+    const labelIsAutoHostname =
+      !!cleanHostname && !!cleanLabel && cleanLabel.toLowerCase() === cleanHostname.toLowerCase();
+    const label = matchedByHostname || labelIsAutoHostname ? existing.label ?? cleanLabel : cleanLabel ?? existing.label;
     device = {
       ...existing,
+      url: normalized,
       password: input.password,
-      label: cleanLabel ?? existing.label,
+      hostname: cleanHostname ?? existing.hostname,
+      label,
       lastUsedAt: now,
     };
     devices[index] = device;
@@ -159,6 +210,7 @@ export function upsertDevice(
       label: cleanLabel,
       url: normalized,
       password: input.password,
+      hostname: cleanHostname,
       addedAt: now,
       lastUsedAt: now,
     };
@@ -182,7 +234,7 @@ export function switchActiveDevice(store: DeviceStore, id: string): DeviceStore 
 export function updateDeviceInStore(
   store: DeviceStore,
   id: string,
-  patch: { url?: string; password?: string; label?: string },
+  patch: { url?: string; password?: string; label?: string; hostname?: string },
 ): DeviceStore {
   return {
     version: 1,
@@ -194,6 +246,12 @@ export function updateDeviceInStore(
         url: patch.url !== undefined ? normalizeServerUrl(patch.url) : item.url,
         password: patch.password !== undefined ? patch.password : item.password,
         label: patch.label !== undefined ? (patch.label.trim() ? patch.label.trim() : undefined) : item.label,
+        hostname:
+          patch.hostname !== undefined
+            ? patch.hostname.trim()
+              ? patch.hostname.trim()
+              : undefined
+            : item.hostname,
         lastUsedAt: Date.now(),
       };
     }),

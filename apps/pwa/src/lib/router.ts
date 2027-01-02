@@ -8,7 +8,7 @@ export type Route =
   | { name: "browse"; dir?: string; path?: string }
   | { name: "file"; dir?: string; path: string; session?: string }
   | { name: "session"; id: string }
-  | { name: "settings" };
+  | { name: "settings"; reconnect?: boolean };
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, "") || "/";
@@ -17,7 +17,7 @@ export function parseHash(hash: string): Route {
   const clean = pathPart.replace(/\/+$/, "") || "/";
 
   if (clean === "/" || clean === "") return { name: "home" };
-  if (clean === "/settings") return { name: "settings" };
+  if (clean === "/settings") return { name: "settings", reconnect: params.get("reconnect") === "1" ? true : undefined };
   if (clean === "/chat") return { name: "chat" };
   if (clean.startsWith("/chat/")) {
     const id = decodeURIComponent(clean.slice("/chat/".length));
@@ -56,7 +56,7 @@ export function routeHash(route: Route): string {
     case "home":
       return "#/";
     case "settings":
-      return "#/settings";
+      return route.reconnect ? "#/settings?reconnect=1" : "#/settings";
     case "chat":
       return "#/chat";
     case "chatSession":

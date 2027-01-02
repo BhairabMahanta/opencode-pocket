@@ -1,6 +1,6 @@
 {
   "name": "opencode-pocket",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "OpenCode Pocket — share and preview the files your agent creates, from your phone.",
   "type": "module",
   "license": "MIT",
@@ -39,6 +39,7 @@
   "dependencies": {
     "@opencode/plugin": "^2.5.1",
     "@opentunnel/client": "^0.7.0",
+    "effect": "^4.0.0",
     "web-push": "^3.6.7"
   },
   "devDependencies": {

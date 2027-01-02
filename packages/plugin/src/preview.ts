@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import http from "node:http";
 import net from "node:net";
-import { create as createTunnelClient, type OpenTunnelConnection } from "@opentunnel/client";
+import type { OpenTunnelConnection } from "@opentunnel/client";
+
+type OpenTunnelClient = ReturnType<typeof import("@opentunnel/client").create>;
 
 /**
  * Live preview tunnels.
@@ -205,7 +207,7 @@ export class PreviewTunnels {
   private readonly enabled: boolean;
   private readonly profile: string;
   private readonly debug: (...args: unknown[]) => void;
-  private client: ReturnType<typeof createTunnelClient> | null = null;
+  private client: OpenTunnelClient | null = null;
   private clientChecked = false;
   private unavailable = false;
   private lastFailureAt = 0;
@@ -222,13 +224,16 @@ export class PreviewTunnels {
     return this.enabled && !this.unavailable;
   }
 
-  private async ensureClient(): Promise<ReturnType<typeof createTunnelClient> | null> {
+  private async ensureClient(): Promise<OpenTunnelClient | null> {
     if (!this.enabled || this.unavailable) return null;
     if (this.client) return this.client;
     if (this.clientChecked) return this.client;
     this.clientChecked = true;
     try {
-      const client = createTunnelClient();
+      // Load lazily so a missing/incompatible optional tunnel dependency can never
+      // stop the whole Pocket plugin from loading.
+      const { create } = await import("@opentunnel/client");
+      const client = create();
       this.client = client;
       const identity = await client.tunnel.get({ profile: this.profile });
       if (!identity) {

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Api, normalizeServerUrl, type Connection } from "../lib/api";
 import type { ThemeChoice } from "../lib/connection";
 import { applyTheme } from "../lib/connection";
+import { parsePairLink } from "../lib/pairing";
+import { QrScanner } from "../components/QrScanner";
+import { Sheet } from "../components/Sheet";
 import { Icon, LogoMark } from "../components/Icon";
 
 export function ConnectPage({
@@ -27,6 +30,8 @@ export function ConnectPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanKey, setScanKey] = useState(0);
 
   const cycleTheme = () => {
     const next: ThemeChoice = theme === "system" ? "dark" : theme === "dark" ? "light" : "system";
@@ -71,7 +76,11 @@ export function ConnectPage({
       return;
     }
     setBusy(false);
-    onConnected({ ...candidate, label: name.trim() || serverHostname || undefined });
+    onConnected({
+      ...candidate,
+      label: name.trim() || serverHostname || undefined,
+      hostname: serverHostname || undefined,
+    });
   }
 
   const autoRan = useRef(false);
@@ -87,6 +96,18 @@ export function ConnectPage({
   function submit(event: FormEvent) {
     event.preventDefault();
     void connect(url, password);
+  }
+
+  function onScanText(text: string) {
+    setScanOpen(false);
+    const parsed = parsePairLink(text);
+    if (!parsed) {
+      setError("That QR isn't a Pocket pairing QR. Run `npx opencode-pocket pair` on your computer and scan the QR it prints.");
+      return;
+    }
+    setUrl(parsed.url);
+    setPassword(parsed.password);
+    void connect(parsed.url, parsed.password);
   }
 
   return (
@@ -125,6 +146,18 @@ export function ConnectPage({
             Back to Pocket
           </button>
         )}
+        <button
+          type="button"
+          className="btn btn-secondary btn-block connect-scan-btn"
+          onClick={() => {
+            setError(null);
+            setScanKey((value) => value + 1);
+            setScanOpen(true);
+          }}
+        >
+          <Icon name="qr" size={18} />
+          Scan pairing QR
+        </button>
         <label className="field">
           <span className="field-label">Server URL</span>
           <div className="field-input">
@@ -225,6 +258,12 @@ export function ConnectPage({
         )}
       </div>
       <div className="connect-foot">Local-first · files stay on your computer</div>
+      <Sheet open={scanOpen} title="Scan pairing QR" onClose={() => setScanOpen(false)}>
+        <p className="panel-note">
+          Scan the QR from <code>npx opencode-pocket pair</code> (or <code>node scripts/pair-qr.mjs</code>) on your computer.
+        </p>
+        <QrScanner key={scanKey} onResult={onScanText} />
+      </Sheet>
     </div>
   );
 }

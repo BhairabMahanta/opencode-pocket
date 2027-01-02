@@ -27,6 +27,8 @@ export interface Connection {
   password: string;
   /** Optional display label. */
   label?: string;
+  /** Server machine hostname from /api/info — lets a new pairing URL update the same saved computer in place. */
+  hostname?: string;
 }
 
 /** A file attached to a prompt — OpenCode accepts data: URLs (up to 20 MB) or server file: URLs. */

@@ -61,7 +61,19 @@ export function Shell({ active, children }: { active: Tab; children: ReactNode }
       {offline && (
         <div className="offline-strip" role="status">
           <Icon name="wifiOff" size={15} />
-          Offline — files saved on this phone still open, preview and share
+          <span>Offline — files saved on this phone still open, preview and share</span>
+          <span className="offline-actions">
+            <button type="button" className="offline-retry" disabled={refreshing} onClick={() => void refresh()}>
+              {refreshing ? "Retrying…" : "Retry"}
+            </button>
+            <button
+              type="button"
+              className="offline-retry"
+              onClick={() => navigate({ name: "settings", reconnect: true })}
+            >
+              Reconnect
+            </button>
+          </span>
         </div>
       )}
       <main className="page">{children}</main>

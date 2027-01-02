@@ -91,15 +91,17 @@ export default function App() {
 
   const connectDevice = useCallback(
     (next: Connection) => {
+      const fromPairLink =
+        route.name === "connect" && !route.add && route.url !== undefined && route.password !== undefined;
       const updated = upsertDevice(
         store,
-        { url: next.url, password: next.password, label: next.label },
-        { makeActive: true },
+        { url: next.url, password: next.password, label: next.label, hostname: next.hostname },
+        { makeActive: true, preferExisting: fromPairLink },
       ).store;
       applyStore(updated);
       if (window.location.hash.startsWith("#/connect")) navigate({ name: "home" }, { replace: true });
     },
-    [applyStore, store],
+    [applyStore, route, store],
   );
 
   const switchDevice = useCallback(
@@ -132,6 +134,7 @@ export default function App() {
         url: next.url,
         password: next.password,
         label: next.label !== undefined ? next.label : current?.label ?? "",
+        hostname: next.hostname,
       });
       applyStore(updated);
     },
@@ -343,10 +346,17 @@ function ConnectedApp({
     void refresh();
     api
       .info()
-      .then((info) => setServerInfo(info))
+      .then((info) => {
+        setServerInfo(info);
+        const hostname = typeof info?.hostname === "string" ? info.hostname.trim() : "";
+        if (hostname && hostname !== connection.hostname) {
+          onUpdateConnection({ ...connection, hostname });
+        }
+      })
       .catch(() => undefined);
     const tick = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, refresh]);
 
   // Live updates (SSE) with auto-reconnect. Reconnecting after offline rescans the server.
